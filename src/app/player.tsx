@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { VideoAirPlayButton } from 'expo-video';
@@ -19,6 +19,7 @@ import { TrackSwipeArea } from '@/components/track-swipe-area';
 import { AppText } from '@/components/ui';
 import { playerMessages } from '@/i18n/messages';
 import { usePlaybackTimeline, usePlaybackVolume, usePlayer } from '@/music/player-provider';
+import { SystemVolumeSlider } from '@/music/system-volume';
 import { useSongs } from '@/music/use-songs';
 
 const foreground = '#FFFFFF';
@@ -75,7 +76,7 @@ export default function PlayerScreen() {
         if (!showQueue) setBottomHeight(nativeEvent.layout.height);
       }}>
         {!showQueue && <TrackDetails />}
-        <PlaybackControls key={player.song?.id} />
+        <PlaybackControls />
         <View style={styles.footer}>
           {Platform.OS === 'ios' && (
             <View style={styles.footerItem}>
@@ -245,16 +246,24 @@ function PlaybackProgress({ disabled }: { disabled: boolean }) {
 
 function PlaybackVolume({ disabled }: { disabled: boolean }) {
   const { _ } = useLingui();
-  const { volume, setVolume } = usePlaybackVolume();
+  const focused = useIsFocused();
+  const label = _(msg`Volume`);
   return (
     <View style={styles.volume}>
       <SymbolView name={{ ios: 'speaker.fill', android: 'volume_mute', web: 'volume_mute' }} size={17} tintColor={muted} />
       <View style={styles.volumeSlider}>
-        <PlayerSlider label={_(msg`Volume`)} value={volume} disabled={disabled} onChange={setVolume} />
+        {SystemVolumeSlider ? (
+          focused ? <SystemVolumeSlider label={label} accentColor={accent} style={styles.systemVolumeSlider} /> : <View style={styles.systemVolumeSlider} />
+        ) : <LocalVolumeSlider label={label} disabled={disabled} />}
       </View>
       <SymbolView name={{ ios: 'speaker.wave.3.fill', android: 'volume_up', web: 'volume_up' }} size={21} tintColor={muted} />
     </View>
   );
+}
+
+function LocalVolumeSlider({ label, disabled }: { label: string; disabled: boolean }) {
+  const { volume, setVolume } = usePlaybackVolume();
+  return <PlayerSlider label={label} value={volume} disabled={disabled} onChange={setVolume} />;
 }
 
 function PlaybackControls() {
@@ -264,7 +273,7 @@ function PlaybackControls() {
 
   return (
     <View style={styles.controls}>
-      <PlaybackProgress disabled={disabled} />
+      <PlaybackProgress key={player.song?.id} disabled={disabled} />
       <View style={styles.transport}>
         <PlayerButton label={_(msg`Previous song`)} icon={{ ios: 'backward.fill', android: 'skip_previous', web: 'skip_previous' }}
           size={32} disabled={disabled || !player.canSkipPrevious} onPress={player.skipPrevious} />
@@ -330,6 +339,7 @@ const styles = StyleSheet.create({
   selectedButton: { backgroundColor: '#C3A6FF22' },
   volume: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   volumeSlider: { flex: 1 },
+  systemVolumeSlider: { height: 44, width: '100%' },
   footer: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingBottom: 2, flexShrink: 0 },
   footerItem: { alignItems: 'center', gap: 1 },
   footerLabel: { color: muted },

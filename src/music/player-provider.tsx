@@ -10,6 +10,7 @@ import { getArtworkUrl, getStreamUrl, pageSize, setSongFavorite, type NavidromeC
 import { useSongs } from './use-songs';
 import { openPlaybackStorage, type PlaybackSnapshot } from './playback-storage';
 import { createPlaybackTimeline, useTimeline, useTimelineVolume } from './playback-timeline';
+import { systemVolumeAvailable } from './system-volume';
 
 type PlayerContextValue = {
   song: (NavidromeSong & { isPlaying: boolean }) | null;
@@ -248,7 +249,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         const saved = savedStorage?.saved;
         player = createAudioPlayer(null, { allowsExternalPlayback: false });
         active.current = player;
-        player.volume = saved?.volume ?? 1;
+        // Native playback uses the device's media volume, not saved per-player gain.
+        player.volume = systemVolumeAvailable ? 1 : saved?.volume ?? 1;
         player.loop = saved?.repeat === 'one';
         timeline.update({ volume: player.volume, position: saved?.position ?? 0 });
         subscription = player.addListener('playbackStatusUpdate', (next) => { if (!disposed) handleStatus(next); });
@@ -273,7 +275,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
               }, 15000);
             }
             player.replace({ uri: getStreamUrl(connection, saved.current, Platform.OS === 'ios') });
-            player.volume = saved.volume;
+            player.volume = systemVolumeAvailable ? 1 : saved.volume;
             player.loop = saved.repeat === 'one';
             activateMediaSession(player, connection, saved.current);
           }
@@ -337,7 +339,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     setStatus(null);
     setCurrent(song);
     player.replace({ uri: getStreamUrl(connection, song, Platform.OS === 'ios') });
-    player.volume = timeline.getSnapshot().volume;
+    player.volume = systemVolumeAvailable ? 1 : timeline.getSnapshot().volume;
     player.loop = loop;
     activateMediaSession(player, connection, song);
     player.play();
@@ -436,7 +438,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   }, [status?.error]);
 
   const changeVolume = (volume: number) => {
-    if (!active.current || !Number.isFinite(volume)) return;
+    if (systemVolumeAvailable || !active.current || !Number.isFinite(volume)) return;
     const value = Math.max(0, Math.min(1, volume));
     active.current.volume = value;
     timeline.update({ volume: value });
