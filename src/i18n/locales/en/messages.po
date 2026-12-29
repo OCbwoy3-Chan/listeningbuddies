@@ -8,39 +8,76 @@ msgstr ""
 "Language: en\n"
 
 #. placeholder {0}: items.length
-#: src/components/library-songs.tsx:41
+#: src/components/library-songs.tsx:52
 msgid "{0, plural, one {# song loaded} other {# songs loaded}}"
 msgstr "{0, plural, one {# song loaded} other {# songs loaded}}"
 
 #. placeholder {0}: items.length
-#: src/components/library-songs.tsx:41
+#: src/components/library-songs.tsx:52
 msgid "{0, plural, one {# song} other {# songs}}"
 msgstr "{0, plural, one {# song} other {# songs}}"
 
-#: src/app/account.tsx:27
-#: src/app/account.tsx:35
+#: src/app/account.tsx:26
+#: src/app/account.tsx:34
 msgid "Account"
 msgstr "Account"
 
-#: src/app/player.tsx:122
+#: src/app/player.tsx:156
 msgid "Add to favorites"
 msgstr "Add to favorites"
 
-#: src/app/player.tsx:90
-#: src/app/player.tsx:92
+#: src/app/(tabs)/library/collection.tsx:81
+#: src/app/(tabs)/library/collection.tsx:110
+#: src/app/(tabs)/library/collection.tsx:166
+#: src/components/track-actions.tsx:87
+#: src/components/track-actions.tsx:98
+msgid "Add to Playlist"
+msgstr "Add to Playlist"
+
+#: src/app/(tabs)/library/collection.tsx:59
+#: src/components/track-actions.tsx:75
+msgid "Added to playlist"
+msgstr "Added to playlist"
+
+#: src/app/player.tsx:103
 msgid "AirPlay"
 msgstr "AirPlay"
+
+#: src/app/(tabs)/library/collection.tsx:48
+msgid "Album"
+msgstr "Album"
+
+#: src/app/(tabs)/library/collection.tsx:161
+msgid "Albums"
+msgstr "Albums"
+
+#: src/components/navidrome-share.tsx:35
+msgid "Anyone with this link can access the shared media for 7 days, without a Navidrome account."
+msgstr "Anyone with this link can access the shared media for 7 days, without a Navidrome account."
+
+#: src/app/(tabs)/library/collection.tsx:48
+msgid "Artist"
+msgstr "Artist"
+
+#: src/components/track-actions.tsx:61
+#: src/components/track-actions.tsx:97
+msgid "Artists"
+msgstr "Artists"
 
 #: src/app/(tabs)/index.tsx:104
 msgid "Browse library"
 msgstr "Browse library"
 
-#: src/app/account.tsx:58
+#: src/app/account.tsx:57
+#: src/components/choice-sheet.tsx:16
+#: src/components/choice-sheet.tsx:31
+#: src/components/download-action.tsx:19
 #: src/components/navidrome-settings.tsx:19
 #: src/components/navidrome-settings.tsx:30
 #: src/components/navidrome-settings.tsx:38
 #: src/components/navidrome-settings.tsx:66
 #: src/components/navidrome-settings.tsx:83
+#: src/components/track-actions.tsx:51
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -49,25 +86,34 @@ msgstr "Cancel"
 msgid "Change Server"
 msgstr "Change Server"
 
-#: src/music/player-provider.tsx:165
+#: src/music/downloads-provider.tsx:58
+msgid "Check your Navidrome connection and available storage."
+msgstr "Check your Navidrome connection and available storage."
+
+#: src/music/player-provider.tsx:182
 msgid "Check your Navidrome connection and try again."
 msgstr "Check your Navidrome connection and try again."
 
-#: src/app/account.tsx:89
+#: src/app/account.tsx:86
 msgid "Close account"
 msgstr "Close account"
 
-#: src/app/player.tsx:46
-#~ msgid "Close player"
-#~ msgstr "Close player"
+#: src/app/(tabs)/library/collection.tsx:119
+#: src/app/(tabs)/library/collection.tsx:123
+msgid "Collection options"
+msgstr "Collection options"
+
+#: src/app/(tabs)/library/collection.tsx:140
+msgid "Collection unavailable"
+msgstr "Collection unavailable"
 
 #: src/app/(tabs)/index.tsx:57
-#: src/components/library-songs.tsx:31
+#: src/components/library-songs.tsx:42
 msgid "Connect Navidrome"
 msgstr "Connect Navidrome"
 
 #: src/app/(tabs)/index.tsx:56
-#: src/components/library-songs.tsx:29
+#: src/components/library-songs.tsx:40
 msgid "Connect Navidrome to browse and play songs from your library."
 msgstr "Connect Navidrome to browse and play songs from your library."
 
@@ -75,55 +121,106 @@ msgstr "Connect Navidrome to browse and play songs from your library."
 msgid "Continue"
 msgstr "Continue"
 
+#: src/components/navidrome-share.tsx:41
+msgid "Copy link"
+msgstr "Copy link"
+
+#: src/app/(tabs)/library/collection.tsx:60
+msgid "Could not add all songs to playlist"
+msgstr "Could not add all songs to playlist"
+
+#: src/components/track-actions.tsx:77
+msgid "Could not add song to playlist"
+msgstr "Could not add song to playlist"
+
 #: src/components/navidrome-settings.tsx:61
 msgid "Could not connect to Navidrome. Check your server address and credentials."
 msgstr "Could not connect to Navidrome. Check your server address and credentials."
+
+#: src/components/navidrome-share.tsx:36
+msgid "Could not create a share. Check whether sharing is enabled on your Navidrome server."
+msgstr "Could not create a share. Check whether sharing is enabled on your Navidrome server."
 
 #: src/components/navidrome-settings.tsx:76
 msgid "Could not disconnect from Navidrome. Try again."
 msgstr "Could not disconnect from Navidrome. Try again."
 
-#: src/components/library-songs.tsx:80
+#: src/app/(tabs)/library/collection.tsx:142
+msgid "Could not load collection"
+msgstr "Could not load collection"
+
+#: src/components/library-songs.tsx:106
 msgid "Could not load more songs."
 msgstr "Could not load more songs."
 
 #: src/app/(tabs)/index.tsx:61
-#: src/components/library-songs.tsx:47
+#: src/components/library-songs.tsx:58
 msgid "Could not load your Navidrome library."
 msgstr "Could not load your Navidrome library."
 
-#: src/app/player.tsx:263
-#: src/components/library-songs.tsx:43
-#: src/music/player-provider.tsx:303
-#: src/music/player-provider.tsx:432
+#: src/app/player.tsx:307
+#: src/components/library-songs.tsx:54
+#: src/music/player-provider.tsx:327
+#: src/music/player-provider.tsx:495
 msgid "Could not play this song. Check your Navidrome connection and try again."
 msgstr "Could not play this song. Check your Navidrome connection and try again."
 
-#: src/app/account.tsx:32
+#: src/music/downloads-provider.tsx:58
+msgid "Could not remove all downloads"
+msgstr "Could not remove all downloads"
+
+#: src/app/account.tsx:31
 msgid "Could not restore your saved session. Try again."
 msgstr "Could not restore your saved session. Try again."
 
-#: src/app/account.tsx:33
+#: src/components/navidrome-share.tsx:42
+msgid "Could not share the link. You can select and copy it instead."
+msgstr "Could not share the link. You can select and copy it instead."
+
+#: src/app/account.tsx:32
 msgid "Could not sign in. Check your handle and try again."
 msgstr "Could not sign in. Check your handle and try again."
 
-#: src/app/account.tsx:34
+#: src/app/account.tsx:33
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
-#: src/music/player-provider.tsx:165
+#: src/app/(tabs)/library/collection.tsx:65
+#: src/music/player-provider.tsx:182
 msgid "Could not update favorite"
 msgstr "Could not update favorite"
+
+#: src/components/navidrome-share.tsx:37
+msgid "Create public link"
+msgstr "Create public link"
+
+#: src/components/navidrome-share.tsx:37
+msgid "Creating link…"
+msgstr "Creating link…"
 
 #: src/components/navidrome-settings.tsx:85
 msgid "Disconnect"
 msgstr "Disconnect"
 
+#: src/components/download-action.tsx:14
+msgid "Download"
+msgstr "Download"
+
+#: src/app/(tabs)/library/collection.tsx:48
+#: src/components/library-songs.tsx:86
+#: src/components/library-songs.tsx:88
+msgid "Downloaded Music"
+msgstr "Downloaded Music"
+
+#: src/components/download-action.tsx:14
+msgid "Downloading…"
+msgstr "Downloading…"
+
 #: src/components/navidrome-settings.tsx:29
 msgid "Enter a valid Navidrome server URL, including http:// or https://."
 msgstr "Enter a valid Navidrome server URL, including http:// or https://."
 
-#: src/app/account.tsx:56
+#: src/app/account.tsx:55
 msgid "Enter your handle, for example kris.kralsei.stream."
 msgstr "Enter your handle, for example kris.kralsei.stream."
 
@@ -135,10 +232,26 @@ msgstr "Enter your Navidrome username and password."
 msgid "Enter your server address, for example https://music.example.com."
 msgstr "Enter your server address, for example https://music.example.com."
 
+#: src/app/(tabs)/library/collection.tsx:77
+#: src/components/track-actions.tsx:82
+msgid "Favorite"
+msgstr "Favorite"
+
 #: src/app/(tabs)/index.tsx:71
-#: src/app/player.tsx:166
 msgid "From your library"
 msgstr "From your library"
+
+#: src/components/track-actions.tsx:58
+msgid "Go to Album"
+msgstr "Go to Album"
+
+#: src/components/track-actions.tsx:60
+msgid "Go to Artist"
+msgstr "Go to Artist"
+
+#: src/components/track-actions.tsx:56
+msgid "Go to Playlist"
+msgstr "Go to Playlist"
 
 #: src/i18n/messages.ts:4
 msgid "Home"
@@ -148,17 +261,26 @@ msgstr "Home"
 msgid "Library"
 msgstr "Library"
 
-#: src/app/account.tsx:82
+#: src/app/account.tsx:81
 msgid "Listening Buddies"
 msgstr "Listening Buddies"
 
-#: src/app/player.tsx:183
+#: src/app/player.tsx:219
 msgid "Load more songs"
 msgstr "Load more songs"
 
-#: src/components/player-dismiss-handle.tsx:22
+#: src/app/player.tsx:96
+msgid "Lyrics"
+msgstr "Lyrics"
+
+#: src/components/player-dismiss-handle.tsx:8
 msgid "Minimize player"
 msgstr "Minimize player"
+
+#: src/components/track-menu.ios.tsx:9
+#: src/components/track-menu.tsx:18
+msgid "More options"
+msgstr "More options"
 
 #: src/app/(tabs)/index.tsx:102
 msgid "More to explore"
@@ -168,27 +290,40 @@ msgstr "More to explore"
 msgid "New"
 msgstr "New"
 
-#: src/app/player.tsx:259
+#: src/app/player.tsx:303
 #: src/components/mini-player.tsx:30
 #: src/components/mini-player.tsx:67
 msgid "Next song"
 msgstr "Next song"
 
-#: src/app/player.tsx:168
+#: src/app/(tabs)/library/collection.tsx:162
+msgid "No albums available"
+msgstr "No albums available"
+
+#: src/app/(tabs)/library/collection.tsx:140
+msgid "No downloaded songs"
+msgstr "No downloaded songs"
+
+#: src/app/(tabs)/library/collection.tsx:168
+#: src/components/track-actions.tsx:102
+msgid "No editable playlists"
+msgstr "No editable playlists"
+
+#: src/app/(tabs)/library/collection.tsx:163
+msgid "No songs available"
+msgstr "No songs available"
+
+#: src/app/player.tsx:204
 msgid "No upcoming songs"
 msgstr "No upcoming songs"
 
-#: src/app/account.tsx:27
+#: src/app/account.tsx:26
 msgid "Not logged in"
 msgstr "Not logged in"
 
 #: src/i18n/messages.ts:12
 msgid "Not Playing"
 msgstr "Not Playing"
-
-#: src/app/player.tsx:48
-#~ msgid "Now playing"
-#~ msgstr "Now playing"
 
 #: src/components/account-button.tsx:12
 msgid "Open account"
@@ -199,29 +334,54 @@ msgid "Open player"
 msgstr "Open player"
 
 #: src/app/(tabs)/index.tsx:79
-#: src/app/player.tsx:256
-#: src/components/library-songs.tsx:92
+#: src/app/player.tsx:300
+#: src/components/library-songs.tsx:119
 #: src/components/mini-player.tsx:50
 msgid "Pause"
 msgstr "Pause"
 
 #: src/app/(tabs)/index.tsx:79
-#: src/app/player.tsx:256
-#: src/components/library-songs.tsx:92
+#: src/app/(tabs)/library/collection.tsx:149
+#: src/app/player.tsx:300
+#: src/components/library-songs.tsx:119
 #: src/components/mini-player.tsx:50
 msgid "Play"
 msgstr "Play"
 
-#: src/app/player.tsx:219
+#: src/app/(tabs)/library/collection.tsx:70
+msgid "Play After"
+msgstr "Play After"
+
+#: src/app/(tabs)/library/collection.tsx:69
+msgid "Play Next"
+msgstr "Play Next"
+
+#: src/app/player.tsx:255
 msgid "Playback position"
 msgstr "Playback position"
 
-#: src/music/player-provider.tsx:303
-#: src/music/player-provider.tsx:432
+#: src/music/player-provider.tsx:327
+#: src/music/player-provider.tsx:495
 msgid "Playback unavailable"
 msgstr "Playback unavailable"
 
-#: src/app/player.tsx:253
+#: src/app/(tabs)/library/collection.tsx:48
+msgid "Playlist"
+msgstr "Playlist"
+
+#: src/components/library-songs.tsx:93
+msgid "Playlists"
+msgstr "Playlists"
+
+#: src/app/(tabs)/library/collection.tsx:155
+msgid "Popular songs"
+msgstr "Popular songs"
+
+#: src/app/(tabs)/library/collection.tsx:158
+msgid "Popular songs aren’t available for this artist."
+msgstr "Popular songs aren’t available for this artist."
+
+#: src/app/player.tsx:297
 #: src/components/mini-player.tsx:29
 msgid "Previous song"
 msgstr "Previous song"
@@ -234,19 +394,29 @@ msgstr "Radio"
 msgid "Recently played"
 msgstr "Recently played"
 
-#: src/app/player.tsx:122
+#: src/components/download-action.tsx:14
+#: src/components/download-action.tsx:18
+#: src/components/download-action.tsx:19
+msgid "Remove Download"
+msgstr "Remove Download"
+
+#: src/app/player.tsx:156
 msgid "Remove from favorites"
 msgstr "Remove from favorites"
 
-#: src/app/player.tsx:149
+#: src/components/download-action.tsx:18
+msgid "Remove the offline files from this device?"
+msgstr "Remove the offline files from this device?"
+
+#: src/app/player.tsx:186
 msgid "Repeat off"
 msgstr "Repeat off"
 
-#: src/app/player.tsx:149
+#: src/app/player.tsx:186
 msgid "Repeat queue"
 msgstr "Repeat queue"
 
-#: src/app/player.tsx:149
+#: src/app/player.tsx:186
 msgid "Repeat song"
 msgstr "Repeat song"
 
@@ -258,11 +428,29 @@ msgstr "Search"
 msgid "Select a Navidrome server"
 msgstr "Select a Navidrome server"
 
-#: src/app/player.tsx:159
+#: src/app/(tabs)/library/collection.tsx:74
+#: src/app/(tabs)/library/collection.tsx:118
+#: src/app/(tabs)/library/collection.tsx:122
+#: src/components/navidrome-share.tsx:40
+#: src/components/track-actions.tsx:83
+msgid "Share"
+msgstr "Share"
+
+#: src/components/navidrome-share.tsx:31
+msgid "Share link"
+msgstr "Share link"
+
+#: src/app/(tabs)/library/collection.tsx:110
+#: src/components/library-songs.tsx:137
+msgid "Share Song"
+msgstr "Share Song"
+
+#: src/app/(tabs)/library/collection.tsx:144
+#: src/app/player.tsx:196
 msgid "Shuffle"
 msgstr "Shuffle"
 
-#: src/app/account.tsx:60
+#: src/app/account.tsx:59
 #: src/components/navidrome-settings.tsx:40
 msgid "Sign In"
 msgstr "Sign In"
@@ -272,43 +460,63 @@ msgstr "Sign In"
 msgid "Sign in to Navidrome"
 msgstr "Sign in to Navidrome"
 
-#: src/app/account.tsx:55
+#: src/app/account.tsx:54
 msgid "Sign in with AT Protocol"
 msgstr "Sign in with AT Protocol"
 
-#: src/app/account.tsx:136
+#: src/app/account.tsx:107
 msgid "Sign Out"
 msgstr "Sign Out"
 
+#: src/music/downloads-provider.tsx:58
+msgid "Some downloads failed"
+msgstr "Some downloads failed"
+
+#: src/components/track-actions.tsx:88
+#: src/components/track-actions.tsx:104
+msgid "Song Information"
+msgstr "Song Information"
+
+#: src/components/track-menu.tsx:22
+msgid "Song options"
+msgstr "Song options"
+
 #: src/app/(tabs)/index.tsx:62
-#: src/components/library-songs.tsx:48
-#: src/components/library-songs.tsx:81
+#: src/app/(tabs)/library/collection.tsx:142
+#: src/app/(tabs)/library/collection.tsx:167
+#: src/components/library-songs.tsx:59
+#: src/components/library-songs.tsx:107
 #: src/components/navidrome-settings.tsx:31
 #: src/components/navidrome-settings.tsx:68
+#: src/components/track-actions.tsx:99
 msgid "Try again"
 msgstr "Try again"
 
-#: src/app/player.tsx:96
-#: src/app/player.tsx:99
-#: src/app/player.tsx:165
+#: src/app/(tabs)/library/collection.tsx:77
+#: src/components/track-actions.tsx:82
+msgid "Unfavorite"
+msgstr "Unfavorite"
+
+#: src/app/player.tsx:108
+#: src/app/player.tsx:202
 msgid "Up next"
 msgstr "Up next"
 
 #: src/app/(tabs)/index.tsx:123
-#: src/components/library-songs.tsx:44
+#: src/components/library-songs.tsx:55
 msgid "Update your development build to enable Navidrome playback."
 msgstr "Update your development build to enable Navidrome playback."
 
-#: src/app/player.tsx:237
+#: src/app/player.tsx:269
 msgid "Volume"
 msgstr "Volume"
 
-#: src/app/account.tsx:122
+#: src/app/account.tsx:93
 msgid "Your ATProto account is used to scrobble to teal.fm."
 msgstr "Your ATProto account is used to scrobble to teal.fm."
 
 #: src/app/(tabs)/index.tsx:66
-#: src/components/library-songs.tsx:51
+#: src/components/library-songs.tsx:62
 msgid "Your music library is empty."
 msgstr "Your music library is empty."
 

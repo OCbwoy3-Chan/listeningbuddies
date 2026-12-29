@@ -1,0 +1,525 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-29 23:06+0200\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: lv\n"
+
+#. placeholder {0}: items.length
+#: src/components/library-songs.tsx:52
+msgid "{0, plural, one {# song loaded} other {# songs loaded}}"
+msgstr "{0, plural, =0 {Nav ielādēta neviena dziesma} zero {Ielādētas # dziesmas} one {Ielādēta # dziesma} other {Ielādētas # dziesmas}}"
+
+#. placeholder {0}: items.length
+#: src/components/library-songs.tsx:52
+msgid "{0, plural, one {# song} other {# songs}}"
+msgstr "{0, plural, =0 {# dziesmu} zero {# dziesmas} one {# dziesma} other {# dziesmas}}"
+
+#: src/app/account.tsx:26
+#: src/app/account.tsx:34
+msgid "Account"
+msgstr "Konts"
+
+#: src/app/player.tsx:156
+msgid "Add to favorites"
+msgstr "Pievienot izlasei"
+
+#: src/app/(tabs)/library/collection.tsx:81
+#: src/app/(tabs)/library/collection.tsx:110
+#: src/app/(tabs)/library/collection.tsx:166
+#: src/components/track-actions.tsx:87
+#: src/components/track-actions.tsx:98
+msgid "Add to Playlist"
+msgstr "Pievienot atskaņošanas sarakstam"
+
+#: src/app/(tabs)/library/collection.tsx:59
+#: src/components/track-actions.tsx:75
+msgid "Added to playlist"
+msgstr "Pievienots atskaņošanas sarakstam"
+
+#: src/app/player.tsx:103
+msgid "AirPlay"
+msgstr "AirPlay"
+
+#: src/app/(tabs)/library/collection.tsx:48
+msgid "Album"
+msgstr "Albums"
+
+#: src/app/(tabs)/library/collection.tsx:161
+msgid "Albums"
+msgstr "Albumi"
+
+#: src/components/navidrome-share.tsx:35
+msgid "Anyone with this link can access the shared media for 7 days, without a Navidrome account."
+msgstr "Ikviens, kam ir šī saite, var piekļūt kopīgotajam saturam 7 dienas bez Navidrome konta."
+
+#: src/app/(tabs)/library/collection.tsx:48
+msgid "Artist"
+msgstr "Izpildītājs"
+
+#: src/components/track-actions.tsx:61
+#: src/components/track-actions.tsx:97
+msgid "Artists"
+msgstr "Izpildītāji"
+
+#: src/app/(tabs)/index.tsx:104
+msgid "Browse library"
+msgstr "Pārlūkot bibliotēku"
+
+#: src/app/account.tsx:57
+#: src/components/choice-sheet.tsx:16
+#: src/components/choice-sheet.tsx:31
+#: src/components/download-action.tsx:19
+#: src/components/navidrome-settings.tsx:19
+#: src/components/navidrome-settings.tsx:30
+#: src/components/navidrome-settings.tsx:38
+#: src/components/navidrome-settings.tsx:66
+#: src/components/navidrome-settings.tsx:83
+#: src/components/track-actions.tsx:51
+msgid "Cancel"
+msgstr "Atcelt"
+
+#: src/components/navidrome-settings.tsx:67
+#: src/components/navidrome-settings.tsx:84
+msgid "Change Server"
+msgstr "Mainīt serveri"
+
+#: src/music/downloads-provider.tsx:58
+msgid "Check your Navidrome connection and available storage."
+msgstr "Pārbaudiet savienojumu ar Navidrome un brīvo vietu ierīcē."
+
+#: src/music/player-provider.tsx:182
+msgid "Check your Navidrome connection and try again."
+msgstr "Pārbaudiet savienojumu ar Navidrome un mēģiniet vēlreiz."
+
+#: src/app/account.tsx:86
+msgid "Close account"
+msgstr "Aizvērt kontu"
+
+#: src/app/(tabs)/library/collection.tsx:119
+#: src/app/(tabs)/library/collection.tsx:123
+msgid "Collection options"
+msgstr "Kolekcijas opcijas"
+
+#: src/app/(tabs)/library/collection.tsx:140
+msgid "Collection unavailable"
+msgstr "Kolekcija nav pieejama"
+
+#: src/app/(tabs)/index.tsx:57
+#: src/components/library-songs.tsx:42
+msgid "Connect Navidrome"
+msgstr "Savienot ar Navidrome"
+
+#: src/app/(tabs)/index.tsx:56
+#: src/components/library-songs.tsx:40
+msgid "Connect Navidrome to browse and play songs from your library."
+msgstr "Izveidojiet savienojumu ar Navidrome, lai pārlūkotu un atskaņotu dziesmas no savas bibliotēkas."
+
+#: src/components/navidrome-settings.tsx:20
+msgid "Continue"
+msgstr "Turpināt"
+
+#: src/components/navidrome-share.tsx:41
+msgid "Copy link"
+msgstr "Kopēt saiti"
+
+#: src/app/(tabs)/library/collection.tsx:60
+msgid "Could not add all songs to playlist"
+msgstr "Neizdevās pievienot visas dziesmas atskaņošanas sarakstam"
+
+#: src/components/track-actions.tsx:77
+msgid "Could not add song to playlist"
+msgstr "Neizdevās pievienot dziesmu atskaņošanas sarakstam"
+
+#: src/components/navidrome-settings.tsx:61
+msgid "Could not connect to Navidrome. Check your server address and credentials."
+msgstr "Neizdevās izveidot savienojumu ar Navidrome. Pārbaudiet servera adresi un pieteikšanās datus."
+
+#: src/components/navidrome-share.tsx:36
+msgid "Could not create a share. Check whether sharing is enabled on your Navidrome server."
+msgstr "Neizdevās izveidot kopīgošanas saiti. Pārbaudiet, vai jūsu Navidrome serverī ir iespējota kopīgošana."
+
+#: src/components/navidrome-settings.tsx:76
+msgid "Could not disconnect from Navidrome. Try again."
+msgstr "Neizdevās atvienoties no Navidrome. Mēģiniet vēlreiz."
+
+#: src/app/(tabs)/library/collection.tsx:142
+msgid "Could not load collection"
+msgstr "Neizdevās ielādēt kolekciju"
+
+#: src/components/library-songs.tsx:106
+msgid "Could not load more songs."
+msgstr "Neizdevās ielādēt vairāk dziesmu."
+
+#: src/app/(tabs)/index.tsx:61
+#: src/components/library-songs.tsx:58
+msgid "Could not load your Navidrome library."
+msgstr "Neizdevās ielādēt jūsu Navidrome bibliotēku."
+
+#: src/app/player.tsx:307
+#: src/components/library-songs.tsx:54
+#: src/music/player-provider.tsx:327
+#: src/music/player-provider.tsx:495
+msgid "Could not play this song. Check your Navidrome connection and try again."
+msgstr "Neizdevās atskaņot šo dziesmu. Pārbaudiet savienojumu ar Navidrome un mēģiniet vēlreiz."
+
+#: src/music/downloads-provider.tsx:58
+msgid "Could not remove all downloads"
+msgstr "Neizdevās noņemt visas lejupielādes"
+
+#: src/app/account.tsx:31
+msgid "Could not restore your saved session. Try again."
+msgstr "Neizdevās atjaunot saglabāto sesiju. Mēģiniet vēlreiz."
+
+#: src/components/navidrome-share.tsx:42
+msgid "Could not share the link. You can select and copy it instead."
+msgstr "Neizdevās kopīgot saiti. Varat to atlasīt un kopēt."
+
+#: src/app/account.tsx:32
+msgid "Could not sign in. Check your handle and try again."
+msgstr "Neizdevās pierakstīties. Pārbaudiet savu lietotājvārdu un mēģiniet vēlreiz."
+
+#: src/app/account.tsx:33
+msgid "Could not sign out. Try again."
+msgstr "Neizdevās izrakstīties. Mēģiniet vēlreiz."
+
+#: src/app/(tabs)/library/collection.tsx:65
+#: src/music/player-provider.tsx:182
+msgid "Could not update favorite"
+msgstr "Neizdevās atjaunināt izlasi"
+
+#: src/components/navidrome-share.tsx:37
+msgid "Create public link"
+msgstr "Izveidot publisku saiti"
+
+#: src/components/navidrome-share.tsx:37
+msgid "Creating link…"
+msgstr "Tiek veidota saite…"
+
+#: src/components/navidrome-settings.tsx:85
+msgid "Disconnect"
+msgstr "Atvienot"
+
+#: src/components/download-action.tsx:14
+msgid "Download"
+msgstr "Lejupielādēt"
+
+#: src/app/(tabs)/library/collection.tsx:48
+#: src/components/library-songs.tsx:86
+#: src/components/library-songs.tsx:88
+msgid "Downloaded Music"
+msgstr "Lejupielādētā mūzika"
+
+#: src/components/download-action.tsx:14
+msgid "Downloading…"
+msgstr "Notiek lejupielāde…"
+
+#: src/components/navidrome-settings.tsx:29
+msgid "Enter a valid Navidrome server URL, including http:// or https://."
+msgstr "Ievadiet derīgu Navidrome servera URL, tostarp http:// vai https://."
+
+#: src/app/account.tsx:55
+msgid "Enter your handle, for example kris.kralsei.stream."
+msgstr "Ievadiet savu lietotājvārdu, piemēram, kris.kralsei.stream."
+
+#: src/components/navidrome-settings.tsx:55
+msgid "Enter your Navidrome username and password."
+msgstr "Ievadiet savu Navidrome lietotājvārdu un paroli."
+
+#: src/components/navidrome-settings.tsx:18
+msgid "Enter your server address, for example https://music.example.com."
+msgstr "Ievadiet servera adresi, piemēram, https://music.example.com."
+
+#: src/app/(tabs)/library/collection.tsx:77
+#: src/components/track-actions.tsx:82
+msgid "Favorite"
+msgstr "Pievienot izlasei"
+
+#: src/app/(tabs)/index.tsx:71
+msgid "From your library"
+msgstr "No jūsu bibliotēkas"
+
+#: src/components/track-actions.tsx:58
+msgid "Go to Album"
+msgstr "Doties uz albumu"
+
+#: src/components/track-actions.tsx:60
+msgid "Go to Artist"
+msgstr "Doties pie izpildītāja"
+
+#: src/components/track-actions.tsx:56
+msgid "Go to Playlist"
+msgstr "Doties uz atskaņošanas sarakstu"
+
+#: src/i18n/messages.ts:4
+msgid "Home"
+msgstr "Sākums"
+
+#: src/i18n/messages.ts:7
+msgid "Library"
+msgstr "Bibliotēka"
+
+#: src/app/account.tsx:81
+msgid "Listening Buddies"
+msgstr "Listening Buddies"
+
+#: src/app/player.tsx:219
+msgid "Load more songs"
+msgstr "Ielādēt vairāk dziesmu"
+
+#: src/app/player.tsx:96
+msgid "Lyrics"
+msgstr "Dziesmas vārdi"
+
+#: src/components/player-dismiss-handle.tsx:8
+msgid "Minimize player"
+msgstr "Minimizēt atskaņotāju"
+
+#: src/components/track-menu.ios.tsx:9
+#: src/components/track-menu.tsx:18
+msgid "More options"
+msgstr "Vairāk opciju"
+
+#: src/app/(tabs)/index.tsx:102
+msgid "More to explore"
+msgstr "Vēl ko atklāt"
+
+#: src/i18n/messages.ts:5
+msgid "New"
+msgstr "Jaunumi"
+
+#: src/app/player.tsx:303
+#: src/components/mini-player.tsx:30
+#: src/components/mini-player.tsx:67
+msgid "Next song"
+msgstr "Nākamā dziesma"
+
+#: src/app/(tabs)/library/collection.tsx:162
+msgid "No albums available"
+msgstr "Nav pieejamu albumu"
+
+#: src/app/(tabs)/library/collection.tsx:140
+msgid "No downloaded songs"
+msgstr "Nav lejupielādētu dziesmu"
+
+#: src/app/(tabs)/library/collection.tsx:168
+#: src/components/track-actions.tsx:102
+msgid "No editable playlists"
+msgstr "Nav rediģējamu atskaņošanas sarakstu"
+
+#: src/app/(tabs)/library/collection.tsx:163
+msgid "No songs available"
+msgstr "Nav pieejamu dziesmu"
+
+#: src/app/player.tsx:204
+msgid "No upcoming songs"
+msgstr "Nav turpmāko dziesmu"
+
+#: src/app/account.tsx:26
+msgid "Not logged in"
+msgstr "Nav pierakstījies"
+
+#: src/i18n/messages.ts:12
+msgid "Not Playing"
+msgstr "Nekas netiek atskaņots"
+
+#: src/components/account-button.tsx:12
+msgid "Open account"
+msgstr "Atvērt kontu"
+
+#: src/components/mini-player.tsx:27
+msgid "Open player"
+msgstr "Atvērt atskaņotāju"
+
+#: src/app/(tabs)/index.tsx:79
+#: src/app/player.tsx:300
+#: src/components/library-songs.tsx:119
+#: src/components/mini-player.tsx:50
+msgid "Pause"
+msgstr "Pauzēt"
+
+#: src/app/(tabs)/index.tsx:79
+#: src/app/(tabs)/library/collection.tsx:149
+#: src/app/player.tsx:300
+#: src/components/library-songs.tsx:119
+#: src/components/mini-player.tsx:50
+msgid "Play"
+msgstr "Atskaņot"
+
+#: src/app/(tabs)/library/collection.tsx:70
+msgid "Play After"
+msgstr "Atskaņot vēlāk rindā"
+
+#: src/app/(tabs)/library/collection.tsx:69
+msgid "Play Next"
+msgstr "Atskaņot kā nākamo"
+
+#: src/app/player.tsx:255
+msgid "Playback position"
+msgstr "Atskaņošanas pozīcija"
+
+#: src/music/player-provider.tsx:327
+#: src/music/player-provider.tsx:495
+msgid "Playback unavailable"
+msgstr "Atskaņošana nav pieejama"
+
+#: src/app/(tabs)/library/collection.tsx:48
+msgid "Playlist"
+msgstr "Atskaņošanas saraksts"
+
+#: src/components/library-songs.tsx:93
+msgid "Playlists"
+msgstr "Atskaņošanas saraksti"
+
+#: src/app/(tabs)/library/collection.tsx:155
+msgid "Popular songs"
+msgstr "Populārākās dziesmas"
+
+#: src/app/(tabs)/library/collection.tsx:158
+msgid "Popular songs aren’t available for this artist."
+msgstr "Šim izpildītājam populārākās dziesmas nav pieejamas."
+
+#: src/app/player.tsx:297
+#: src/components/mini-player.tsx:29
+msgid "Previous song"
+msgstr "Iepriekšējā dziesma"
+
+#: src/i18n/messages.ts:6
+msgid "Radio"
+msgstr "Radio"
+
+#: src/app/(tabs)/index.tsx:102
+msgid "Recently played"
+msgstr "Nesen atskaņotās"
+
+#: src/components/download-action.tsx:14
+#: src/components/download-action.tsx:18
+#: src/components/download-action.tsx:19
+msgid "Remove Download"
+msgstr "Noņemt lejupielādi"
+
+#: src/app/player.tsx:156
+msgid "Remove from favorites"
+msgstr "Noņemt no izlases"
+
+#: src/components/download-action.tsx:18
+msgid "Remove the offline files from this device?"
+msgstr "Vai noņemt bezsaistes failus no šīs ierīces?"
+
+#: src/app/player.tsx:186
+msgid "Repeat off"
+msgstr "Izslēgt atkārtošanu"
+
+#: src/app/player.tsx:186
+msgid "Repeat queue"
+msgstr "Atkārtot rindu"
+
+#: src/app/player.tsx:186
+msgid "Repeat song"
+msgstr "Atkārtot dziesmu"
+
+#: src/i18n/messages.ts:8
+msgid "Search"
+msgstr "Meklēt"
+
+#: src/components/navidrome-settings.tsx:15
+msgid "Select a Navidrome server"
+msgstr "Atlasiet Navidrome serveri"
+
+#: src/app/(tabs)/library/collection.tsx:74
+#: src/app/(tabs)/library/collection.tsx:118
+#: src/app/(tabs)/library/collection.tsx:122
+#: src/components/navidrome-share.tsx:40
+#: src/components/track-actions.tsx:83
+msgid "Share"
+msgstr "Kopīgot"
+
+#: src/components/navidrome-share.tsx:31
+msgid "Share link"
+msgstr "Kopīgot saiti"
+
+#: src/app/(tabs)/library/collection.tsx:110
+#: src/components/library-songs.tsx:137
+msgid "Share Song"
+msgstr "Kopīgot dziesmu"
+
+#: src/app/(tabs)/library/collection.tsx:144
+#: src/app/player.tsx:196
+msgid "Shuffle"
+msgstr "Jauktā secībā"
+
+#: src/app/account.tsx:59
+#: src/components/navidrome-settings.tsx:40
+msgid "Sign In"
+msgstr "Pierakstīties"
+
+#: src/components/navidrome-settings.tsx:37
+#: src/components/navidrome-settings.tsx:65
+msgid "Sign in to Navidrome"
+msgstr "Pierakstīties Navidrome"
+
+#: src/app/account.tsx:54
+msgid "Sign in with AT Protocol"
+msgstr "Pierakstīties ar AT Protocol"
+
+#: src/app/account.tsx:107
+msgid "Sign Out"
+msgstr "Izrakstīties"
+
+#: src/music/downloads-provider.tsx:58
+msgid "Some downloads failed"
+msgstr "Dažas lejupielādes neizdevās"
+
+#: src/components/track-actions.tsx:88
+#: src/components/track-actions.tsx:104
+msgid "Song Information"
+msgstr "Informācija par dziesmu"
+
+#: src/components/track-menu.tsx:22
+msgid "Song options"
+msgstr "Dziesmas opcijas"
+
+#: src/app/(tabs)/index.tsx:62
+#: src/app/(tabs)/library/collection.tsx:142
+#: src/app/(tabs)/library/collection.tsx:167
+#: src/components/library-songs.tsx:59
+#: src/components/library-songs.tsx:107
+#: src/components/navidrome-settings.tsx:31
+#: src/components/navidrome-settings.tsx:68
+#: src/components/track-actions.tsx:99
+msgid "Try again"
+msgstr "Mēģināt vēlreiz"
+
+#: src/app/(tabs)/library/collection.tsx:77
+#: src/components/track-actions.tsx:82
+msgid "Unfavorite"
+msgstr "Noņemt no izlases"
+
+#: src/app/player.tsx:108
+#: src/app/player.tsx:202
+msgid "Up next"
+msgstr "Turpinājumā"
+
+#: src/app/(tabs)/index.tsx:123
+#: src/components/library-songs.tsx:55
+msgid "Update your development build to enable Navidrome playback."
+msgstr "Atjauniniet izstrādes būvējumu, lai iespējotu Navidrome atskaņošanu."
+
+#: src/app/player.tsx:269
+msgid "Volume"
+msgstr "Skaļums"
+
+#: src/app/account.tsx:93
+msgid "Your ATProto account is used to scrobble to teal.fm."
+msgstr "Jūsu ATProto konts tiek izmantots, lai reģistrētu atskaņoto mūziku teal.fm."
+
+#: src/app/(tabs)/index.tsx:66
+#: src/components/library-songs.tsx:62
+msgid "Your music library is empty."
+msgstr "Jūsu mūzikas bibliotēka ir tukša."
+
+#: src/app/(tabs)/index.tsx:55
+msgid "Your music lives here"
+msgstr "Šeit ir tava mūzika"

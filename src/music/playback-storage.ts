@@ -5,6 +5,8 @@ import type { NavidromeSong } from './navidrome';
 export type PlaybackSnapshot = {
   current: NavidromeSong | null;
   queue: NavidromeSong[];
+  collectionQueue?: boolean;
+  sourcePlaylist?: { id: string; name: string } | null;
   recentlyPlayed: NavidromeSong[];
   shuffledIds: string[] | null;
   repeat: 'off' | 'all' | 'one';
@@ -28,10 +30,18 @@ function normalizeSong(value: unknown): NavidromeSong | null {
   if (!value || typeof value !== 'object' || !('id' in value) || typeof value.id !== 'string'
     || !('title' in value) || typeof value.title !== 'string') return null;
   const song: NavidromeSong = { id: value.id, title: value.title };
-  for (const field of ['artist', 'album', 'coverArt', 'suffix', 'starred'] as const) {
+  for (const field of ['artist', 'artistId', 'album', 'albumId', 'coverArt', 'suffix', 'starred'] as const) {
     if (field in value && typeof (value as Record<string, unknown>)[field] === 'string') {
       song[field] = (value as Record<string, string>)[field];
     }
+  }
+  for (const field of ['track', 'discNumber', 'year', 'playCount'] as const) {
+    const number = (value as Record<string, unknown>)[field];
+    if (typeof number === 'number' && Number.isFinite(number)) song[field] = number;
+  }
+  if ('artists' in value && Array.isArray(value.artists)) {
+    song.artists = value.artists.filter((artist): artist is { id: string; name: string } =>
+      !!artist && typeof artist.id === 'string' && typeof artist.name === 'string');
   }
   if ('duration' in value && typeof value.duration === 'number' && Number.isFinite(value.duration)) {
     song.duration = Math.max(0, value.duration);
@@ -55,6 +65,9 @@ export async function openPlaybackStorage(account: string) {
         saved = {
           current: normalizeSong(value.current),
           queue: normalizeQueue(value.queue),
+          collectionQueue: value.collectionQueue === true,
+          sourcePlaylist: typeof value.sourcePlaylist?.id === 'string' && typeof value.sourcePlaylist?.name === 'string'
+            ? { id: value.sourcePlaylist.id, name: value.sourcePlaylist.name } : null,
           recentlyPlayed: normalizeQueue(value.recentlyPlayed).slice(0, 20),
           shuffledIds: Array.isArray(value.shuffledIds) ? value.shuffledIds.filter((id: unknown) => typeof id === 'string') : null,
           repeat: value.repeat === 'all' || value.repeat === 'one' ? value.repeat : 'off',

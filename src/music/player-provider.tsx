@@ -5,6 +5,7 @@ import type { AudioPlayer, AudioStatus } from 'expo-audio';
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { Alert, AppState, Platform } from 'react-native';
 
+import { localDownloadUri } from './downloads';
 import { useConnection } from './connection-provider';
 import { getArtworkUrl, getStreamUrl, pageSize, setSongFavorite, type NavidromeConnection, type NavidromeSong } from './navidrome';
 import { useSongs } from './use-songs';
@@ -31,6 +32,10 @@ type PlayerContextValue = {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   playSong: (id: string) => void;
+  playCollection: (songs: NavidromeSong[], id?: string, shuffle?: boolean, playlist?: { id: string; name: string }) => void;
+  enqueueCollection: (songs: NavidromeSong[], position: 'next' | 'after') => void;
+  sourcePlaylist: { id: string; name: string } | null;
+  canLoadMore: boolean;
   toggle: () => void;
   skipNext: () => void;
   skipPrevious: () => void;
@@ -56,6 +61,10 @@ const disconnectedPlayer: PlayerContextValue = {
   toggleShuffle: () => {},
   cycleRepeat: () => {},
   playSong: () => {},
+  playCollection: () => {},
+  enqueueCollection: () => {},
+  sourcePlaylist: null,
+  canLoadMore: false,
   toggle: () => {},
   skipNext: () => {},
   skipPrevious: () => {},
@@ -103,6 +112,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   const latestStatus = useRef<AudioStatus | null>(null);
   const [timeline] = useState(createPlaybackTimeline);
   const [restoredQueue, setRestoredQueue] = useState<NavidromeSong[]>([]);
+  const [collectionQueue, setCollectionQueue] = useState(false);
+  const [sourcePlaylist, setSourcePlaylist] = useState<{ id: string; name: string } | null>(null);
   const storage = useRef<Awaited<ReturnType<typeof openPlaybackStorage>>>(null);
   const restorePosition = useRef<number | null>(null);
   const restoring = useRef(false);
@@ -120,17 +131,18 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   const pending = useRef(false);
   const active = useRef<AudioPlayer | null>(null);
   const libraryQueue = useMemo(() => {
+    if (collectionQueue) return restoredQueue;
     const songs = new Map(restoredQueue.map((song) => [song.id, song]));
     for (const song of items) songs.set(song.id, song);
     return [...songs.values()];
-  }, [items, restoredQueue]);
+  }, [items, restoredQueue, collectionQueue]);
   const currentSong = libraryQueue.find((song) => song.id === current?.id) ?? current;
   const queue = useMemo(() => getPlaybackQueue(libraryQueue, shuffledIds), [libraryQueue, shuffledIds]);
 
   const saveSnapshot = useEffectEvent(() => {
     if (!storage.current || !audio || active.current !== audio) return;
     const snapshot: PlaybackSnapshot = {
-      current: currentSong, queue: libraryQueue, recentlyPlayed, shuffledIds, repeat,
+      current: currentSong, queue: libraryQueue, collectionQueue, sourcePlaylist, recentlyPlayed, shuffledIds, repeat,
       position: restorePosition.current ?? timeline.getSnapshot().position,
       volume: timeline.getSnapshot().volume,
     };
@@ -139,7 +151,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     if (audio) saveSnapshot();
-  }, [audio, currentSong, libraryQueue, recentlyPlayed, shuffledIds, repeat]);
+  }, [audio, currentSong, libraryQueue, collectionQueue, sourcePlaylist, recentlyPlayed, shuffledIds, repeat]);
 
   const persistPosition = useEffectEvent(() => {
     if (!loadedSong.current) return;
@@ -153,7 +165,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       const queryKey = ['navidrome', connection.salt, 'songs'];
       await queryClient.cancelQueries({ queryKey });
       const starred = favorite ? new Date().toISOString() : undefined;
-      if (session?.salt === connection.salt && active.current && loadedSong.current?.id === id) {
+      if (session?.salt === connection.salt && active.current) {
         setCurrent((song) => song?.id === id ? { ...song, starred } : song);
         setRestoredQueue((songs) => songs.map((song) => song.id === id ? { ...song, starred } : song));
       }
@@ -162,6 +174,10 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         pages: data.pages.map((page) => page.map((song) => song.id === id ? { ...song, starred } : song)),
       }));
       void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey: ['navidrome', connection.salt, 'song', id] });
+      void queryClient.invalidateQueries({ queryKey: ['navidrome', connection.salt, 'album'] });
+      void queryClient.invalidateQueries({ queryKey: ['navidrome', connection.salt, 'artist'] });
+      void queryClient.invalidateQueries({ queryKey: ['navidrome', connection.salt, 'topSongs'] });
     },
     onError: () => Alert.alert(_(msg`Could not update favorite`), _(msg`Check your Navidrome connection and try again.`)),
   });
@@ -220,6 +236,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       setStatus(null);
       setCurrent(null);
       setRestoredQueue([]);
+      setCollectionQueue(false);
+      setSourcePlaylist(null);
       setRecentlyPlayed([]);
       setShuffledIds(null);
       setRepeat('off');
@@ -258,6 +276,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
           const restored = saved.current && !saved.queue.some((song) => song.id === saved.current?.id)
             ? [saved.current, ...saved.queue] : saved.queue;
           setRestoredQueue(restored);
+          setCollectionQueue(saved.collectionQueue === true);
+          setSourcePlaylist(saved.collectionQueue ? saved.sourcePlaylist ?? null : null);
           setRecentlyPlayed(saved.recentlyPlayed);
           setShuffledIds(saved.shuffledIds);
           setRepeat(saved.repeat);
@@ -274,7 +294,9 @@ export function PlayerProvider({ children }: PropsWithChildren) {
                 }
               }, 15000);
             }
-            player.replace({ uri: getStreamUrl(connection, saved.current, Platform.OS === 'ios') });
+            const local = await localDownloadUri(connection, saved.current.id);
+            if (disposed) return;
+            player.replace({ uri: local ?? getStreamUrl(connection, saved.current, Platform.OS === 'ios') });
             player.volume = systemVolumeAvailable ? 1 : saved.volume;
             player.loop = saved.repeat === 'one';
             activateMediaSession(player, connection, saved.current);
@@ -327,6 +349,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   async function start(song: NavidromeSong) {
     const player = active.current;
     if (!player || player !== audio || !connection) return;
+    const local = await localDownloadUri(connection, song.id);
+    if (active.current !== player) return;
     player.pause();
     player.clearLockScreenControls();
     const loop = player.loop;
@@ -338,7 +362,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     storage.current?.savePosition(song.id, 0);
     setStatus(null);
     setCurrent(song);
-    player.replace({ uri: getStreamUrl(connection, song, Platform.OS === 'ios') });
+    player.replace({ uri: local ?? getStreamUrl(connection, song, Platform.OS === 'ios') });
     player.volume = systemVolumeAvailable ? 1 : timeline.getSnapshot().volume;
     player.loop = loop;
     activateMediaSession(player, connection, song);
@@ -361,10 +385,47 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   }
 
   const currentIndex = queue.findIndex((song) => song.id === current?.id);
-  const canSkipNext = currentIndex >= 0 && (currentIndex < queue.length - 1 || query.hasNextPage || repeat === 'all');
+  const canLoadMore = !collectionQueue && query.hasNextPage;
+  const canSkipNext = currentIndex >= 0 && (currentIndex < queue.length - 1 || canLoadMore || repeat === 'all');
   const upcoming = useMemo(() => currentIndex < 0 ? [] : queue.slice(currentIndex + 1).concat(
-    repeat === 'all' && !query.hasNextPage ? queue.slice(0, currentIndex) : [],
-  ), [currentIndex, queue, repeat, query.hasNextPage]);
+    repeat === 'all' && !canLoadMore ? queue.slice(0, currentIndex) : [],
+  ), [currentIndex, queue, repeat, canLoadMore]);
+
+  function playCollection(songs: NavidromeSong[], id?: string, shuffle = false, playlist?: { id: string; name: string }) {
+    const unique = [...new Map(songs.map((song) => [song.id, song])).values()];
+    if (!unique.length) return;
+    const ids = unique.map((song) => song.id);
+    if (shuffle) {
+      for (let index = ids.length - 1; index > 0; index--) {
+        const swap = Math.floor(Math.random() * (index + 1));
+        [ids[index], ids[swap]] = [ids[swap], ids[index]];
+      }
+    }
+    const first = unique.find((song) => song.id === (id ?? ids[0]));
+    if (!first) return;
+    void run(async () => {
+      setRestoredQueue(unique);
+      setCollectionQueue(true);
+      setSourcePlaylist(playlist ?? null);
+      setShuffledIds(shuffle ? ids : null);
+      await start(first);
+    }, first.id);
+  }
+
+  function enqueueCollection(songs: NavidromeSong[], position: 'next' | 'after') {
+    if (currentIndex < 0 || busy) return;
+    const history = queue.slice(0, currentIndex + 1);
+    const played = new Set(history.map((song) => song.id));
+    const incoming = [...new Map(songs.map((song) => [song.id, song])).values()].filter((song) => !played.has(song.id));
+    if (!incoming.length) return;
+    const added = new Set(incoming.map((song) => song.id));
+    const remaining = queue.slice(currentIndex + 1).filter((song) => !added.has(song.id));
+    const next = history.concat(position === 'next' ? incoming.concat(remaining) : remaining.concat(incoming));
+    setRestoredQueue(next);
+    if (shuffledIds) setShuffledIds(next.map((song) => song.id));
+    // Preserve library pagination; future pages append after the loaded queue.
+    setSourcePlaylist(null);
+  }
 
   function toggleShuffle() {
     if (shuffledIds) {
@@ -411,7 +472,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     if (!canSkipNext) return;
     void run(async () => {
       let next: NavidromeSong | undefined = queue[currentIndex + 1];
-      let hasNextPage = query.hasNextPage;
+      let hasNextPage = canLoadMore;
       while (!next && hasNextPage && active.current === audio) {
         const result = await query.fetchNextPage({ cancelRefetch: false, throwOnError: true });
         const songs = new Map(libraryQueue.map((song) => [song.id, song]));
@@ -459,6 +520,10 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         canSkipPreviousTrack: currentIndex > 0,
         recentlyPlayed,
         upcoming,
+        canLoadMore,
+        playCollection,
+        enqueueCollection,
+        sourcePlaylist,
         shuffle: shuffledIds !== null,
         repeat,
         toggleShuffle,
@@ -471,8 +536,17 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         pendingSongId: pendingSongId ?? (status?.isBuffering && !status.error ? current?.id : undefined),
         playSong: (id) => {
           if (current?.id === id) return toggle();
-          const song = libraryQueue.find((item) => item.id === id);
-          if (song) void run(() => start(song), id);
+          const queued = libraryQueue.find((item) => item.id === id);
+          const song = queued ?? items.find((item) => item.id === id);
+          if (song) void run(async () => {
+            if (!queued && collectionQueue) {
+              setCollectionQueue(false);
+              setSourcePlaylist(null);
+              setRestoredQueue([]);
+              setShuffledIds(null);
+            }
+            await start(song);
+          }, id);
         },
         toggle,
         skipNext,

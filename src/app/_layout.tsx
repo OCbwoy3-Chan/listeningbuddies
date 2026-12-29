@@ -7,14 +7,16 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { useTheme } from '@/alf';
 import { AccountProvider } from '@/auth/account-provider';
-import { i18n } from '@/i18n';
+import { i18n, useSystemLanguage } from '@/i18n';
 import { ConnectionProvider } from '@/music/connection-provider';
+import { DownloadsProvider } from '@/music/downloads-provider';
 import { PlayerProvider } from '@/music/player-provider';
 import { QueryProvider } from '@/query/provider';
 
 export const unstable_settings = { anchor: '(tabs)' };
 
 export default function RootLayout() {
+  useSystemLanguage();
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
 
@@ -26,13 +28,15 @@ export default function RootLayout() {
             <StatusBar style="auto" />
             <AccountProvider>
               <ConnectionProvider>
-                <PlayerProvider>
-                  <Stack screenOptions={{ headerShown: false }}>
-                    <Stack.Screen name="(tabs)" />
-                    <Stack.Screen name="account" options={{ presentation: 'modal' }} />
-                    <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: reducedMotion ? 'fade' : 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />
-                  </Stack>
-                </PlayerProvider>
+                <DownloadsProvider>
+                  <PlayerProvider>
+                    <Stack screenOptions={{ headerShown: false }}>
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="account" options={{ presentation: 'modal' }} />
+                      <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: reducedMotion ? 'fade' : 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />
+                    </Stack>
+                  </PlayerProvider>
+                </DownloadsProvider>
               </ConnectionProvider>
             </AccountProvider>
           </ThemeProvider>

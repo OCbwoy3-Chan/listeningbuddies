@@ -15,6 +15,6 @@ export function PlayerDismissHandle({ onDismiss }: { onDismiss: () => void }) {
 const styles = StyleSheet.create({
   target: { width: '100%', minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   webTarget: { touchAction: 'none' },
-  handle: { width: 42, height: 5, borderRadius: 3, backgroundColor: '#FFFFFF80' },
+  handle: { width: 54, height: 4, borderRadius: 3, backgroundColor: '#FFFFFF59' },
   pressed: { opacity: 0.6 },
 });

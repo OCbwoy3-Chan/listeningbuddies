@@ -1,10 +1,11 @@
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
+import { useQuery } from '@tanstack/react-query';
 import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { VideoAirPlayButton } from 'expo-video';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,9 +22,12 @@ import { playerMessages } from '@/i18n/messages';
 import { usePlaybackTimeline, usePlaybackVolume, usePlayer } from '@/music/player-provider';
 import { SystemVolumeSlider } from '@/music/system-volume';
 import { useSongs } from '@/music/use-songs';
+import { useConnection } from '@/music/connection-provider';
+import { getSongLyrics, type LyricLine } from '@/music/navidrome';
+import { useTrackActions } from '@/components/track-actions';
 
 const foreground = '#FFFFFF';
-const muted = '#DFDDE4';
+const muted = '#BCBAC5';
 const accent = '#C3A6FF';
 
 function formatTime(seconds: number) {
@@ -34,7 +38,18 @@ function formatTime(seconds: number) {
 export default function PlayerScreen() {
   const { _ } = useLingui();
   const player = usePlayer();
-  const [showQueue, setShowQueue] = useState(false);
+  const [panel, setPanel] = useState<'artwork' | 'queue' | 'lyrics'>('artwork');
+  const showQueue = panel === 'queue';
+  const showLyrics = panel === 'lyrics';
+  const { connection } = useConnection();
+  const lyrics = useQuery({
+    queryKey: ['navidrome', connection?.salt, 'lyrics', player.song?.id],
+    queryFn: ({ signal }) => getSongLyrics(connection!, player.song!.id, signal),
+    enabled: !!connection && !!player.song, staleTime: 300_000, retry: false,
+  });
+  const hasLyrics = !!lyrics.data?.length;
+  const activeLyrics = showLyrics && hasLyrics;
+  const showPanel = showQueue || activeLyrics;
   const dismissing = useRef(false);
   const dimensions = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -44,9 +59,9 @@ export default function PlayerScreen() {
   // Use the bounded area below the dismissal handle, including on native Yoga.
   const width = viewport?.width ?? (Platform.OS === 'web' ? 390 : dimensions.width);
   const viewportHeight = viewport?.height ?? Math.max(0, (Platform.OS === 'web' ? 844 : dimensions.height) - insets.top - insets.bottom - 44);
-  const horizontalPadding = width < 360 ? 20 : 28;
+  const horizontalPadding = Math.min(40, Math.round(width * 0.082));
   const minimumBodyHeight = bottomHeight > 0 ? bottomHeight + 128 + 16 + 10 + 12 : 0;
-  const artworkOverflows = !showQueue && minimumBodyHeight > viewportHeight;
+  const artworkOverflows = !showPanel && minimumBodyHeight > viewportHeight;
   const bodyHeight = artworkOverflows ? minimumBodyHeight : viewportHeight;
   const availableArtworkHeight = Math.max(1, (artworkHeight ?? bodyHeight - 340) - 16);
   const artworkSize = Math.min(Math.max(1, width - horizontalPadding * 2), 440, availableArtworkHeight);
@@ -60,10 +75,10 @@ export default function PlayerScreen() {
 
   const body = (
     <View style={[styles.body, artworkOverflows ? { height: bodyHeight } : styles.boundedBody ]}>
-      {showQueue ? (
+      {showPanel ? (
         <View style={styles.queuePanel}>
-          <TrackDetails compact />
-          <PlayerQueue />
+          <TrackDetails key={player.song?.id} compact />
+          {showQueue ? <PlayerQueue /> : <LyricsPanel lines={lyrics.data ?? []} /> }
         </View>
       ) : (
         <View style={styles.artworkArea} onLayout={({ nativeEvent }) => setArtworkHeight(nativeEvent.layout.height)}>
@@ -73,25 +88,26 @@ export default function PlayerScreen() {
         </View>
       )}
       <View style={styles.bottom} onLayout={({ nativeEvent }) => {
-        if (!showQueue) setBottomHeight(nativeEvent.layout.height);
+        if (!showPanel) setBottomHeight(nativeEvent.layout.height);
       }}>
-        {!showQueue && <TrackDetails />}
+        {!showPanel && <TrackDetails key={player.song?.id} />}
         <PlaybackControls />
         <View style={styles.footer}>
+          <PlayerButton label={_(msg`Lyrics`)} selected={activeLyrics} size={21}
+            icon={{ ios: 'quote.bubble', android: 'lyrics', web: 'lyrics' }}
+            color={activeLyrics ? accent : muted} disabled={!hasLyrics} onPress={() => setPanel(activeLyrics ? 'artwork' : 'lyrics')} />
           {Platform.OS === 'ios' && (
             <View style={styles.footerItem}>
               <View style={styles.routeButton}>
                 <VideoAirPlayButton tint={muted} activeTint={accent} prioritizeVideoDevices={false}
                   accessibilityLabel={_(msg`AirPlay`)} style={styles.airPlay} />
               </View>
-              <AppText variant="caption" style={styles.footerLabel}>{_(msg`AirPlay`)}</AppText>
             </View>
           )}
           <View style={styles.footerItem}>
-            <PlayerButton label={_(msg`Up next`)} selected={showQueue}
+            <PlayerButton label={_(msg`Up next`)} selected={showQueue} size={22}
               icon={{ ios: 'list.bullet', android: 'queue_music', web: 'queue_music' }}
-              color={showQueue ? accent : muted} onPress={() => setShowQueue((visible) => !visible)} />
-            <AppText variant="caption" style={[styles.footerLabel, showQueue && { color: accent }]}>{_(msg`Up next`)}</AppText>
+              color={showQueue ? accent : muted} onPress={() => setPanel(showQueue ? 'artwork' : 'queue')} />
           </View>
         </View>
       </View>
@@ -100,7 +116,7 @@ export default function PlayerScreen() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <PlayerDismissGesture onDismiss={close} headerOnly={showQueue || artworkOverflows} headerHeight={insets.top + 44}>
+      <PlayerDismissGesture onDismiss={close} headerOnly={showPanel || artworkOverflows} headerHeight={insets.top + 44}>
         <SafeAreaView style={styles.screen}>
           <StatusBar style="light" />
           <PlayerAmbientBackground coverArt={player.song?.coverArt} />
@@ -127,32 +143,36 @@ function TrackDetails({ compact = false }: { compact?: boolean }) {
   const { _ } = useLingui();
   const player = usePlayer();
   const favorite = !!player.song?.starred;
+  const actions = useTrackActions(player.song);
 
   return (
     <View style={[styles.details, compact && styles.compactDetails]}>
       {compact && <SongArtwork coverArt={player.song?.coverArt} size={64} radius={12} />}
       {compact ? (
         <TrackSwipeArea style={styles.metadata} clip>
-          <TrackMetadata compact />
+          <TrackMetadata compact artistMenu={actions.artistMenu} />
         </TrackSwipeArea>
-      ) : <View style={styles.metadata}><TrackMetadata /></View>}
+      ) : <View style={styles.metadata}><TrackMetadata artistMenu={actions.artistMenu} /></View>}
       <PlayerButton label={favorite ? _(msg`Remove from favorites`) : _(msg`Add to favorites`)}
         icon={favorite ? { ios: 'star.fill', android: 'star', web: 'star' } : { ios: 'star', android: 'star_border', web: 'star_border' }}
-        color={favorite ? accent : foreground} selected={favorite} disabled={!player.song || player.favoriteBusy}
+        size={23} color={favorite ? accent : foreground} selected={favorite} disabled={!player.song || player.favoriteBusy}
         busy={player.favoriteBusy} onPress={player.toggleFavorite} />
+      {actions.menu}
+      {actions.dialogs}
     </View>
   );
 }
 
-function TrackMetadata({ compact = false }: { compact?: boolean }) {
+function TrackMetadata({ compact = false, artistMenu }: { compact?: boolean; artistMenu?: ReactNode }) {
   const { _ } = useLingui();
   const { song } = usePlayer();
   return (
     <View style={styles.metadataText}>
-      <AppText accessibilityRole="header" numberOfLines={2} style={[styles.songTitle, compact && styles.compactTitle]}>
-        {song?.title || _(playerMessages.notPlaying)}
-      </AppText>
-      {!!song?.artist && <AppText numberOfLines={2} style={styles.artist}>{song.artist}</AppText>}
+      {compact ? <AppText accessibilityRole="header" numberOfLines={2} style={[styles.songTitle, styles.compactTitle]}>{song?.title || _(playerMessages.notPlaying)}</AppText> :
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxWidth: '100%' }} key={song?.id}>
+          <AppText accessibilityRole="header" numberOfLines={1} style={styles.songTitle}>{song?.title || _(playerMessages.notPlaying)}</AppText>
+        </ScrollView>}
+      {artistMenu ?? (!!song?.artist && <AppText numberOfLines={2} style={styles.artist}>{song.artist}</AppText>)}
     </View>
   );
 }
@@ -167,7 +187,7 @@ function PlayerQueue() {
 
   function loadMore() {
     setLimit((count) => count + 20);
-    if (limit >= player.upcoming.length && query.hasNextPage) void query.fetchNextPage();
+    if (limit >= player.upcoming.length && player.canLoadMore) void query.fetchNextPage();
   }
 
   return (
@@ -180,9 +200,8 @@ function PlayerQueue() {
           selected={player.repeat !== 'off'} disabled={!player.song || player.busy} onPress={player.cycleRepeat} />
       </View>
       <AppText accessibilityRole="header" variant="title" style={styles.queueTitle}>{_(msg`Up next`)}</AppText>
-      <AppText variant="subheadline" style={styles.queueSubtitle} numberOfLines={1}>{_(msg`From your library`)}</AppText>
       <ScrollView style={styles.queueList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
-        {!upcoming.length && (!player.song || !query.hasNextPage) && <AppText style={styles.queueSubtitle}>{_(msg`No upcoming songs`)}</AppText>}
+        {!upcoming.length && (!player.song || !player.canLoadMore) && <AppText style={styles.queueSubtitle}>{_(msg`No upcoming songs`)}</AppText>}
         {upcoming.map((song) => (
           <Pressable key={song.id} accessibilityRole="button" disabled={!player.available || player.busy}
             onPress={() => player.playSong(song.id)} style={({ pressed }) => [styles.queueRow, pressed && styles.pressed]}>
@@ -194,7 +213,7 @@ function PlayerQueue() {
             <SymbolView name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }} size={14} tintColor={muted} />
           </Pressable>
         ))}
-        {!!player.song && (upcoming.length < player.upcoming.length || query.hasNextPage) && (
+        {!!player.song && (upcoming.length < player.upcoming.length || player.canLoadMore) && (
           <Pressable accessibilityRole="button" disabled={query.isFetchingNextPage} onPress={loadMore}
             style={styles.loadMore}>
             {query.isFetchingNextPage ? <ActivityIndicator color={accent} /> : <AppText style={{ color: accent }}>{_(msg`Load more songs`)}</AppText>}
@@ -250,13 +269,13 @@ function PlaybackVolume({ disabled }: { disabled: boolean }) {
   const label = _(msg`Volume`);
   return (
     <View style={styles.volume}>
-      <SymbolView name={{ ios: 'speaker.fill', android: 'volume_mute', web: 'volume_mute' }} size={17} tintColor={muted} />
+      <SymbolView name={{ ios: 'speaker.fill', android: 'volume_mute', web: 'volume_mute' }} size={14} tintColor={muted} />
       <View style={styles.volumeSlider}>
         {SystemVolumeSlider ? (
-          focused ? <SystemVolumeSlider label={label} accentColor={accent} style={styles.systemVolumeSlider} /> : <View style={styles.systemVolumeSlider} />
+          focused ? <SystemVolumeSlider label={label} accentColor="#C5BED4" style={styles.systemVolumeSlider} /> : <View style={styles.systemVolumeSlider} />
         ) : <LocalVolumeSlider label={label} disabled={disabled} />}
       </View>
-      <SymbolView name={{ ios: 'speaker.wave.3.fill', android: 'volume_up', web: 'volume_up' }} size={21} tintColor={muted} />
+      <SymbolView name={{ ios: 'speaker.wave.3.fill', android: 'volume_up', web: 'volume_up' }} size={19} tintColor={muted} />
     </View>
   );
 }
@@ -276,13 +295,13 @@ function PlaybackControls() {
       <PlaybackProgress key={player.song?.id} disabled={disabled} />
       <View style={styles.transport}>
         <PlayerButton label={_(msg`Previous song`)} icon={{ ios: 'backward.fill', android: 'skip_previous', web: 'skip_previous' }}
-          size={32} disabled={disabled || !player.canSkipPrevious} onPress={player.skipPrevious} />
+          size={37} disabled={disabled || !player.canSkipPrevious} onPress={player.skipPrevious} />
         <PlayerButton primary busy={player.busy || (!!player.song && player.pendingSongId === player.song.id)}
           label={player.song?.isPlaying ? _(msg`Pause`) : _(msg`Play`)}
           icon={player.song?.isPlaying ? { ios: 'pause.fill', android: 'pause', web: 'pause' } : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
           size={40} disabled={disabled} onPress={player.toggle} />
         <PlayerButton label={_(msg`Next song`)} icon={{ ios: 'forward.fill', android: 'skip_next', web: 'skip_next' }}
-          size={32} disabled={disabled || !player.canSkipNext} onPress={player.skipNext} />
+          size={37} disabled={disabled || !player.canSkipNext} onPress={player.skipNext} />
       </View>
       <PlaybackVolume disabled={!player.available} />
       {!!player.failed && <AppText variant="caption" style={styles.queueSubtitle}>{_(msg`Could not play this song. Check your Navidrome connection and try again.`)}</AppText>}
@@ -312,6 +331,21 @@ function PlayerButton({ label, icon, color = foreground, size = 25, primary, bus
   );
 }
 
+function LyricsPanel({ lines }: { lines: LyricLine[] }) {
+  const { position } = usePlaybackTimeline();
+  const player = usePlayer();
+  const activeLine = lines.findLastIndex((line) => typeof line.start === 'number' && line.start <= position * 1000);
+  return (
+    <ScrollView style={styles.queueList} contentContainerStyle={{ paddingVertical: 20, gap: 18 }}>
+      {lines.map((line, index) => (
+        <Pressable key={index} disabled={line.start === undefined} onPress={() => player.seek((line.start ?? 0) / 1000)} accessibilityRole={line.start === undefined ? undefined : 'button'}>
+          <AppText style={{ color: activeLine < 0 || index === activeLine ? foreground : muted, fontSize: 25, lineHeight: 33, fontWeight: '600' }}>{line.value}</AppText>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   screen: { flex: 1, backgroundColor: '#18181C' },
@@ -321,28 +355,27 @@ const styles = StyleSheet.create({
   body: { width: '100%', maxWidth: 440, alignSelf: 'center', minHeight: 0, gap: 10, paddingBottom: 12 },
   boundedBody: { flex: 1 },
   artworkArea: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
-  bottom: { flexShrink: 0, gap: 10 },
-  details: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 6 },
+  bottom: { flexShrink: 0, gap: 6 },
+  details: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 6 },
   compactDetails: { paddingTop: 10, paddingBottom: 12 },
   metadata: { gap: 2, flex: 1, minWidth: 0 },
-  metadataText: { gap: 2 },
-  songTitle: { color: foreground, fontSize: 24, lineHeight: 29, fontWeight: '700', letterSpacing: -0.4 },
+  metadataText: { gap: 0 },
+  songTitle: { color: foreground, fontSize: 21, lineHeight: 25, fontWeight: '700', letterSpacing: -0.4 },
   compactTitle: { fontSize: 20, lineHeight: 26 },
-  artist: { color: muted, fontSize: 18, lineHeight: 24 },
-  controls: { gap: 4, flexShrink: 0 },
-  times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -7 },
-  time: { color: muted, fontVariant: ['tabular-nums'], fontWeight: '600' },
-  transport: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingVertical: 2 },
+  artist: { color: muted, fontSize: 19, lineHeight: 23, fontWeight: '400' },
+  controls: { gap: 9, flexShrink: 0 },
+  times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -10 },
+  time: { fontSize: 11, color: '#ABA8B3', fontVariant: ['tabular-nums'], fontWeight: '500' },
+  transport: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: '8%', alignItems: 'center', paddingVertical: 7 },
   button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   transportButton: { width: 60, height: 60 },
   primaryButton: { width: 68, height: 68, borderRadius: 34 },
   selectedButton: { backgroundColor: '#C3A6FF22' },
-  volume: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  volume: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   volumeSlider: { flex: 1 },
   systemVolumeSlider: { height: 44, width: '100%' },
-  footer: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingBottom: 2, flexShrink: 0 },
+  footer: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: '8%', alignItems: 'center', paddingBottom: 2, flexShrink: 0 },
   footerItem: { alignItems: 'center', gap: 1 },
-  footerLabel: { color: muted },
   routeButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   airPlay: { width: 44, height: 44 },
   queuePanel: { flex: 1, minHeight: 0 },

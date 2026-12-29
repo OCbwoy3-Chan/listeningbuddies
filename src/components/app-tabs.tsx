@@ -11,7 +11,7 @@ export default function AppTabs() {
   const { _ } = useLingui();
 
   return (
-    <NativeTabs tintColor={t.palette.accent} minimizeBehavior="onScrollDown">
+    <NativeTabs tintColor={t.palette.accent} minimizeBehavior="never">
       {Platform.OS === 'ios' && (
         <NativeTabs.BottomAccessory>
           <PlayerAccessory />

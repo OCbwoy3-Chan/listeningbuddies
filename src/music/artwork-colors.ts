@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 type RGB = [number, number, number];
 export type AmbientColors = readonly [string, string, string];
-export const neutralAmbient: AmbientColors = ['#353439', '#25252A', '#18181C'];
+export const neutralAmbient: AmbientColors = ['#292934', '#202027', '#151518'];
 const base83 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~';
 const cache = new Map<string, Promise<AmbientColors>>();
 const cacheLimit = 64;

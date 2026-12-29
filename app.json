@@ -61,7 +61,13 @@
         }
       ],
       "expo-video",
-      "./plugins/with-system-volume"
+      "./plugins/with-system-volume",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": ["en", "lv"]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

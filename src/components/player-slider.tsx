@@ -57,7 +57,7 @@ export function PlayerSlider({ label, value, disabled, onChange, onPreview }: Pr
       style={[styles.touchArea, disabled && { opacity: 0.45 }]}
     >
       <View pointerEvents="none" style={[styles.track, draft !== null && styles.activeTrack]}>
-        <View style={[styles.fill, { width: `${fraction * 100}%` }]} />
+        <View style={[styles.fill, draft !== null && styles.activeFill, { width: `${fraction * 100}%` }]} />
       </View>
     </View>
   );
@@ -65,7 +65,8 @@ export function PlayerSlider({ label, value, disabled, onChange, onPreview }: Pr
 
 const styles = StyleSheet.create({
   touchArea: { minHeight: 44, flexGrow: 1, justifyContent: 'center' },
-  track: { height: 7, backgroundColor: '#FFFFFF38', borderRadius: 5, overflow: 'hidden' },
-  activeTrack: { height: 11 },
-  fill: { height: '100%', backgroundColor: '#C3A6FF' },
+  track: { height: 6, backgroundColor: '#FFFFFF38', borderRadius: 5, overflow: 'hidden' },
+  activeTrack: { height: 10 },
+  activeFill: { backgroundColor: '#C3A6FF' },
+  fill: { height: '100%', backgroundColor: '#C5BED4', borderRadius: 5 },
 });

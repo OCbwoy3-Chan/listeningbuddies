@@ -27,9 +27,11 @@ class SystemVolumeModule : Module() {
         view.slider.contentDescription = label
       }
       Prop("accentColor") { view: SystemVolumeView, color: String ->
-        val tint = ColorStateList.valueOf(Color.parseColor(color))
-        view.slider.progressTintList = tint
-        view.slider.thumbTintList = tint
+        view.slider.progressTintList = ColorStateList(
+          arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+          intArrayOf(Color.parseColor("#C3A6FF"), Color.parseColor(color))
+        )
+        view.slider.thumbTintList = ColorStateList.valueOf(Color.TRANSPARENT)
       }
     }
   }

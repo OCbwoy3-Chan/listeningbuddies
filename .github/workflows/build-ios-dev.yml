@@ -19,12 +19,12 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version: "22"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.4.2'
+          bun-version: "1.4.2"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -40,7 +40,7 @@ jobs:
       - name: Setup distribution tooling
         uses: actions/setup-python@v6
         with:
-          python-version: '3.13'
+          python-version: "3.13"
 
       - name: Install distribution dependencies
         run: python -m pip install boto3==1.45.5
@@ -101,7 +101,7 @@ jobs:
 
       - name: Build unsigned development app
         env:
-          SKIP_BUNDLING: '1'
+          SKIP_BUNDLING: "1"
         run: |
           xcodebuild -quiet build \
             -workspace ios/LB.xcworkspace \
@@ -146,7 +146,7 @@ jobs:
             exit 1
           fi
 
-          message="listeningbuddies dev ($GITHUB_REF_NAME ${GITHUB_SHA:0:7}) has been updated on iOS, check it out!"
+          message="<@!1553889993137598464> listeningbuddies Expo dev client ($GITHUB_REF_NAME ${GITHUB_SHA:0:7}) successfully built for **iOS**!"
 
           payload=$(jq -n --arg content "$message" '{content: $content, allowed_mentions: {parse: []}}')
 

@@ -14,9 +14,8 @@ import { useAccountProfile } from '@/auth/profile';
 import { AccountAvatar } from '@/components/account-avatar';
 import { AccountRow } from '@/components/account-row';
 import { NavidromeSettings } from '@/components/navidrome-settings';
-import { AppText } from '@/components/ui';
+import { AppText, GlassIconButton } from '@/components/ui';
 import { Trans } from '@lingui/react/macro';
-import { GlassView } from 'expo-glass-effect';
 
 export default function AccountScreen() {
   const { _ } = useLingui();
@@ -84,37 +83,9 @@ export default function AccountScreen() {
               </Trans>
             </AppText>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={_(msg`Close account`)}
-            onPress={close}
-            style={({ pressed }) => [
-              {
-                width: 44,
-                height: 44,
-                backgroundColor: 'transparent',
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <GlassView
-              glassEffectStyle="regular"
-              isInteractive
-              style={{
-                flex: 1,
-                borderRadius: 44,
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              <SymbolView
-                name={{ ios: 'xmark' }}
-                size={18}
-                weight="semibold"
-                tintColor={palette.text}
-              />
-            </GlassView>
-          </Pressable>
+          <GlassIconButton accessibilityLabel={_(msg`Close account`)} onPress={close}>
+            <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={18} weight="semibold" tintColor={palette.text} />
+          </GlassIconButton>
         </View>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <AccountRow icon={<AccountAvatar size={56} />} title={title} subtitle={subtitle} busy={busy} onPress={openAccount} />

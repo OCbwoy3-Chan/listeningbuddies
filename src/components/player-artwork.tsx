@@ -8,7 +8,7 @@ export function PlayerArtwork({ coverArt, size, playing }: { coverArt?: string; 
   const artwork = <SongArtwork coverArt={coverArt} size={size} radius={12} animated />;
   if (Platform.OS === 'web') {
     return (
-      <View nativeID="player-artwork" style={[styles.frame, { transform: [{ scale: playing ? 1 : 0.94 }] }]}>
+      <View nativeID="player-artwork" style={[styles.frame, { transform: [{ scale: playing ? 1 : 0.74 }] }]}>
         {artwork}
       </View>
     );
@@ -18,7 +18,7 @@ export function PlayerArtwork({ coverArt, size, playing }: { coverArt?: string; 
 
 function NativeArtworkMotion({ playing, children }: PropsWithChildren<{ playing: boolean }>) {
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withTiming(playing ? 1 : 0.94, { duration: 250, reduceMotion: ReduceMotion.System }) }],
+    transform: [{ scale: withTiming(playing ? 1 : 0.74, { duration: 320, reduceMotion: ReduceMotion.System }) }],
   }), [playing]);
 
   return <Animated.View style={[styles.frame, animatedStyle]}>{children}</Animated.View>;
