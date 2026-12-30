@@ -7,7 +7,22 @@ Listening Buddies should feel like a modern iOS app built with SwiftUI. Use Appl
 - Follow the [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines), particularly the guidance on [materials](https://developer.apple.com/design/human-interface-guidelines/materials).
 - Prefer real system UI through Expo Router and `@expo/ui/swift-ui` where it fits the feature. Use native stacks, large navigation titles, search, sheets, menus, sliders, and SF Symbols. Preserve platform-specific implementations for Android and web.
 - Favor system typography, generous spacing, clear section hierarchy, subtle separators, and edge-to-edge scrolling with safe-area-aware controls. Keep the interface content-focused and free of decorative badges, redundant headings, heavy borders, and unnecessary card containers.
-- Reuse the theme, typography, and shared UI components in `src/alf/` and `src/components/ui/`. Use semantic colors and the existing accent consistently across light and dark appearance.
+
+## Required styling with ALF
+
+- Use ALF for all new and changed app-owned UI. Import `atoms as a`, `tokens`, `typography`, and `useTheme` as needed from `@/alf` so project extensions apply. Reuse shared controls and text components from `src/components/ui/`.
+- Compose atoms in style arrays for layout, alignment, spacing, sizing, and corner radii. Use ALF tokens when a prop or calculated style needs a raw value. Use semantic colors from `useTheme()` and existing typography variants for text.
+- Avoid hardcoded colors, arbitrary spacing, and duplicate style scales. Limit custom styles to values ALF cannot express, such as measured artwork dimensions or animated transforms. Put reusable additions in `src/alf/` or a shared component.
+- Keep system controls in their native appearance. Apply ALF to surrounding content and use supported native styling options for accents.
+
+## Native iOS menus, popovers, and sheets
+
+Keep the React Native and Expo stack. On iOS, use system presentations through Expo Router, `@expo/ui/swift-ui`, or React Native. Check shared components such as `TrackMenu` and `ChoiceSheet` for a suitable native implementation before adding another presenter.
+
+- Use a native menu anchored to the triggering control for quick actions such as a song’s More button. Use a native action sheet for a short decision that needs focused attention.
+- Use a native popover anchored to its source for compact contextual content on iPad. Let the system adapt it to a sheet in compact widths. Supply a source anchor for iPad action sheets.
+- Use a native bottom sheet for pickers, forms, and details such as Add to Playlist. Use an Expo Router stack sheet for a routed screen or a SwiftUI sheet for local content. Choose detents to fit the task and let the system handle dragging, dismissal, keyboard avoidance, and safe areas.
+- Do not simulate standard iOS presentations with a transparent modal, custom backdrop, or hand-animated panel. If a native capability is unavailable, isolate the fallback by platform and preserve actions, cancellation, and accessibility on Android and web.
 
 ## Liquid Glass
 

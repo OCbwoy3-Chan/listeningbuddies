@@ -1,3 +1,4 @@
+import { accountHref } from '@/navigation/routes';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { router } from 'expo-router';
@@ -10,9 +11,9 @@ export function AccountButton() {
   return (
     <GlassIconButton
       accessibilityLabel={_(msg`Open account`)}
-      onPress={() => router.push('/account')}
+      onPress={() => router.push(accountHref)}
     >
-      <AccountAvatar size={32} transparent />
+      <AccountAvatar size={36} transparent />
     </GlassIconButton>
   );
 }

@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -18,6 +19,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.views.ExpoView
 import java.lang.ref.WeakReference
+import kotlin.math.roundToInt
 
 class SystemVolumeModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -41,6 +43,8 @@ class SystemVolumeView(context: Context, appContext: AppContext) : ExpoView(cont
   override val shouldUseAndroidLayout = true
   private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
   val slider = SeekBar(context)
+  private var dragStartX = 0f
+  private var dragStartVolume = 0
   private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
     override fun onChange(selfChange: Boolean) { refresh() }
   }
@@ -50,6 +54,35 @@ class SystemVolumeView(context: Context, appContext: AppContext) : ExpoView(cont
     slider.setPadding(0, 0, 0, 0)
     slider.progressBackgroundTintList = ColorStateList.valueOf(Color.argb(56, 255, 255, 255))
     addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    slider.setOnTouchListener { view, event ->
+      if (!slider.isEnabled) return@setOnTouchListener false
+      when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+          dragStartX = event.x
+          dragStartVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+          view.parent?.requestDisallowInterceptTouchEvent(true)
+          slider.isPressed = true
+        }
+        MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+          val delta = (event.x - dragStartX) / slider.width.coerceAtLeast(1)
+          val volume = (dragStartVolume + delta * slider.max).roundToInt().coerceIn(0, slider.max)
+          if (volume != audio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
+            refresh()
+          }
+          if (event.actionMasked == MotionEvent.ACTION_UP) {
+            slider.isPressed = false
+            view.parent?.requestDisallowInterceptTouchEvent(false)
+            view.performClick()
+          }
+        }
+        MotionEvent.ACTION_CANCEL -> {
+          slider.isPressed = false
+          view.parent?.requestDisallowInterceptTouchEvent(false)
+        }
+      }
+      true
+    }
     slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
       override fun onProgressChanged(view: SeekBar, progress: Int, fromUser: Boolean) {
         if (fromUser) {

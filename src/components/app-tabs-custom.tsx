@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { communityHref } from '@/navigation/routes';
 import { atoms as a, useTheme } from '@/alf';
 import { pageMessages } from '@/i18n/messages';
 import MiniPlayer from './mini-player';
@@ -30,8 +31,8 @@ export default function AppTabs() {
           <TabTrigger name="home" href="/(tabs)" asChild>
             <TabButton label={_(pageMessages.home)} icon={{ android: 'home', web: 'home' }} />
           </TabTrigger>
-          <TabTrigger name="new" href="/new" asChild>
-            <TabButton label={_(pageMessages.new)} icon={{ android: 'auto_awesome', web: 'auto_awesome' }} />
+          <TabTrigger name="community" href={communityHref} asChild>
+            <TabButton label={_(pageMessages.community)} icon={{ android: 'groups', web: 'groups' }} />
           </TabTrigger>
           <TabTrigger name="radio" href="/radio" asChild>
             <TabButton label={_(pageMessages.radio)} icon={{ android: 'radio', web: 'radio' }} />

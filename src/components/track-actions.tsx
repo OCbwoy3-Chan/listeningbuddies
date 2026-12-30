@@ -7,23 +7,27 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Platform, View } from 'react-
 
 import { useConnection } from '@/music/connection-provider';
 import { addSongToPlaylist, getPlaylists, getSong, type NavidromeSong } from '@/music/navidrome';
+import { songPin, useLibraryPins } from '@/music/library-pins';
+import { pinToggleAction } from './library/pin-actions';
 import { usePlayer } from '@/music/player-provider';
+import { getArtistCredits } from '@/music/artist-credits';
 import { useDownloadAction } from './download-action';
-import { useNavidromeShare } from './navidrome-share';
+import { useTealShare } from './teal-share';
 import { ChoiceSheet } from './choice-sheet';
 import TrackMenu, { type TrackAction } from './track-menu';
 import { AppButton, AppText } from './ui';
 
-export function collectionHref(kind: 'artist' | 'album' | 'playlist' | 'downloads', id: string, name: string): Href {
-  return { pathname: '/(tabs)/library/collection', params: { kind, id, name } } as Href;
+export function collectionHref(kind: 'artist' | 'album' | 'playlist' | 'downloads' | 'favorites' | 'song', id: string, name: string, highlightSong?: string): Href {
+  return { pathname: '/(tabs)/library/collection', params: { kind, id, name, ...(highlightSong ? { highlightSong } : {}) } } as Href;
 }
 
 export function useTrackActions(song: NavidromeSong | null) {
   const { _ } = useLingui();
   const { connection } = useConnection();
   const player = usePlayer();
+  const pinStore = useLibraryPins();
   const downloads = useDownloadAction();
-  const share = useNavidromeShare();
+  const share = useTealShare();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<'artists' | 'playlist' | 'info' | null>(null);
   const detail = useQuery({
@@ -33,17 +37,16 @@ export function useTrackActions(song: NavidromeSong | null) {
     staleTime: 60_000, retry: false,
   });
   const track = { ...song, ...detail.data };
-  const artists = track.artists?.filter((item) => item.id && item.name) ?? [];
-  if (!artists.length && track.artistId && track.artist) artists.push({ id: track.artistId, name: track.artist });
-  const uniqueArtists = [...new Map(artists.map((artist) => [artist.id, artist])).values()];
+  const artists = getArtistCredits(track);
+  const artistText = track.artist || artists.map((artist) => artist.name).join(', ');
   const album = track.albumId && track.album ? { id: track.albumId, name: track.album } : null;
   const navigate = (kind: 'artist' | 'album' | 'playlist', id: string, name: string) => {
-    // Close only the fullscreen modal, then navigate within the existing tabs.
-    if (router.canDismiss()) router.dismiss();
-    router.push(collectionHref(kind, id, name));
+    const destination = collectionHref(kind, id, name, kind === 'album' ? song?.id : undefined);
+    if (router.canDismiss()) router.dismissTo(destination, { withAnchor: true });
+    else router.push(destination);
   };
-  const artistChoices: TrackAction[] = uniqueArtists.map((artist) => ({
-    label: artist.name, icon: 'person.crop.circle', onPress: () => navigate('artist', artist.id, artist.name),
+  const artistChoices: TrackAction[] = artists.map((artist) => ({
+    label: artist.name, icon: 'person.crop.circle', onPress: () => navigate('artist', artist.id ?? '', artist.name),
   }));
   function showArtists(title: string, actions: TrackAction[]) {
     if (Platform.OS === 'ios') {
@@ -57,8 +60,8 @@ export function useTrackActions(song: NavidromeSong | null) {
       onPress: () => navigate('playlist', player.sourcePlaylist!.id, player.sourcePlaylist!.name) }] : []),
     ...(album ? [{ label: _(msg`Go to Album`), subtitle: album.name, icon: 'square.stack' as const, onPress: () => navigate('album', album.id, album.name) }] : []),
     ...(artistChoices.length ? [{
-      label: _(msg`Go to Artist`), subtitle: track.artist ?? uniqueArtists.map((artist) => artist.name).join(', '), icon: 'mic' as const,
-      onPress: () => artistChoices.length === 1 ? artistChoices[0].onPress() : showArtists(_(msg`Artists`), artistChoices),
+      label: _(msg`Go to Artist`), subtitle: artistText, icon: 'mic' as const,
+      onPress: () => showArtists(_(msg`Artists`), artistChoices),
     }] : []),
   ];
   const playlists = useQuery({
@@ -76,21 +79,24 @@ export function useTrackActions(song: NavidromeSong | null) {
     },
     onError: () => Alert.alert(_(msg`Could not add song to playlist`)),
   });
-  const groups: TrackAction[][] = [
-    [
-      ...(downloads.available && song ? [downloads.action([{ ...song, ...detail.data }])] : []),
-      { label: song?.starred ? _(msg`Unfavorite`) : _(msg`Favorite`), icon: song?.starred ? 'star.fill' : 'star', disabled: player.favoriteBusy, onPress: player.toggleFavorite },
-      ...(song ? [{ label: _(msg`Share`), icon: 'square.and.arrow.up' as const, disabled: !connection, onPress: () => share.open(song.id, song.title) }] : []),
-    ],
-    destinations,
-    [
-      { label: _(msg`Add to Playlist`), icon: 'text.badge.plus', onPress: () => setDialog('playlist') },
-      { label: _(msg`Song Information`), icon: 'info.circle', onPress: () => setDialog('info') },
-    ],
+  const quickActions: TrackAction[] = [
+    { label: song?.starred ? _(msg`Unfavorite`) : _(msg`Favorite`), icon: song?.starred ? 'star.fill' : 'star', disabled: player.favoriteBusy, onPress: player.toggleFavorite },
+    ...(song ? [{ label: _(msg`Share`), icon: 'square.and.arrow.up' as const, disabled: !artistText, onPress: () => share.open('track', artistText, song.title) }] : []),
   ];
+  const libraryActions: TrackAction[] = [
+    ...(song ? [pinToggleAction(pinStore, songPin(song))] : []),
+    { label: _(msg`Add to Playlist`), icon: 'text.badge.plus', onPress: () => setDialog('playlist') },
+  ];
+  const informationActions: TrackAction[] = [
+    { label: _(msg`Song Information`), icon: 'info.circle', onPress: () => setDialog('info') },
+  ];
+  const downloadActions = downloads.available && song ? [downloads.action([{ ...song, ...detail.data }])] : [];
+  const groups = [quickActions, libraryActions, destinations, informationActions, downloadActions];
   const close = () => setDialog(null);
   return {
-    artistMenu: song?.artist && destinations.length ? <TrackMenu groups={[destinations]} triggerText={song.artist} /> : null,
+    groups, quickActions, libraryActions, destinations, informationActions, downloadActions,
+    previewItem: song ? songPin({ ...song, ...detail.data }) : null,
+    artistMenu: artistText && destinations.length ? <TrackMenu groups={[destinations]} triggerText={artistText} title={artistText} /> : null,
     menu: song ? <TrackMenu groups={groups} /> : null,
     dialogs: <>
       {share.dialog}
@@ -114,3 +120,4 @@ export function useTrackActions(song: NavidromeSong | null) {
     </>,
   };
 }
+

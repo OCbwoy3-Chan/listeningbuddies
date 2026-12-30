@@ -7,8 +7,8 @@ export const unstable_settings = { initialRouteName: 'index' };
 export default function LibraryLayout() {
   const { palette } = useTheme();
   return (
-    <Stack screenOptions={{ contentStyle: { backgroundColor: palette.background }, headerTintColor: palette.text }}>
-      <Stack.Screen name="index" options={{ headerShown: false }} />
+    <Stack screenOptions={{ contentStyle: { backgroundColor: palette.background }, headerTintColor: palette.text, headerBackButtonDisplayMode: 'minimal' }}>
+      <Stack.Screen name="index" options={{ headerShown: false, title: 'Library' }} />
       <Stack.Screen name="collection" options={{
         headerShown: true,
         headerTransparent: Platform.OS === 'ios',

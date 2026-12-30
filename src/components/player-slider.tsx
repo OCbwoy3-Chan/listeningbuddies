@@ -6,6 +6,7 @@ type Props = {
   value: number;
   disabled?: boolean;
   onChange: (value: number) => void;
+  relative?: boolean;
   onPreview?: (value: number | null) => void;
 };
 
@@ -13,14 +14,15 @@ function clamp(value: number) {
   return Math.max(0, Math.min(1, value));
 }
 
-export function PlayerSlider({ label, value, disabled, onChange, onPreview }: Props) {
+export function PlayerSlider({ label, value, disabled, onChange, onPreview, relative = false }: Props) {
   const width = useRef(1);
   const origin = useRef(0);
+  const startValue = useRef(0);
   const [draft, setDraft] = useState<number | null>(null);
   const fraction = clamp(draft ?? value);
 
   function fractionAt(event: GestureResponderEvent) {
-    return clamp((event.nativeEvent.pageX - origin.current) / width.current);
+    return clamp(startValue.current + (event.nativeEvent.pageX - origin.current) / width.current);
   }
 
   function preview(value: number | null) {
@@ -44,10 +46,15 @@ export function PlayerSlider({ label, value, disabled, onChange, onPreview }: Pr
       onLayout={(event) => { width.current = Math.max(1, event.nativeEvent.layout.width); }}
       onStartShouldSetResponder={() => !disabled}
       onResponderGrant={(event) => {
-        origin.current = event.nativeEvent.pageX - event.nativeEvent.locationX;
+        startValue.current = relative ? clamp(value) : 0;
+        origin.current = event.nativeEvent.pageX - (relative ? 0 : event.nativeEvent.locationX);
         preview(fractionAt(event));
       }}
-      onResponderMove={(event) => preview(fractionAt(event))}
+      onResponderMove={(event) => {
+        const next = fractionAt(event);
+        preview(next);
+        if (relative) onChange(next);
+      }}
       onResponderRelease={(event) => {
         preview(null);
         if (!disabled) onChange(fractionAt(event));

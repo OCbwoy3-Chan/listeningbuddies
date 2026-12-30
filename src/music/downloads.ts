@@ -2,23 +2,24 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { Platform } from 'react-native';
 
-import { navidromeUrl, type NavidromeConnection, type NavidromeSong } from './navidrome';
+import { getStreamUrl, navidromeUrl, type NavidromeConnection, type NavidromeSong } from './navidrome';
 
 const digest = (value: string) => bytesToHex(sha256(utf8ToBytes(value)));
 export const nativeDownloadsSupported = Platform.OS === 'ios' || Platform.OS === 'android';
 export const downloadAccountKey = (connection: NavidromeConnection) => digest(JSON.stringify([connection.server, connection.username]));
 const songKey = (id: string) => digest(id);
 type DownloadRecord = { song: NavidromeSong; extension: string; size: number };
+const iosFormats = ['mp3', 'm4a', 'aac', 'alac', 'flac', 'wav', 'aiff', 'aif', 'caf', 'mp4'];
 const extensionFor = (song: NavidromeSong) => /^[a-z0-9]{1,8}$/i.test(song.suffix ?? '') ? song.suffix!.toLowerCase() : 'audio';
 
-async function getFiles(connection: NavidromeConnection) {
+async function getFiles(connection: NavidromeConnection, cache = false) {
   const { Directory, File, Paths } = await import('expo-file-system');
-  const directory = new Directory(Paths.document, 'offline-music-v1', downloadAccountKey(connection));
+  const directory = new Directory(cache ? Paths.cache : Paths.document, cache ? 'playback-music-v1' : 'offline-music-v1', downloadAccountKey(connection));
   return { directory, File };
 }
 
-async function readRecord(connection: NavidromeConnection, id: string) {
-  const { directory, File } = await getFiles(connection);
+async function readRecord(connection: NavidromeConnection, id: string, cache = false) {
+  const { directory, File } = await getFiles(connection, cache);
   const key = songKey(id);
   const metadata = new File(directory, `${key}.json`);
   if (!metadata.exists) return null;
@@ -51,22 +52,26 @@ export async function listDownloads(connection: NavidromeConnection): Promise<Na
   return songs;
 }
 
-export async function downloadSong(connection: NavidromeConnection, song: NavidromeSong, signal: AbortSignal) {
+export async function downloadSong(connection: NavidromeConnection, song: NavidromeSong, signal: AbortSignal, onProgress?: (fraction: number) => void, cache = false) {
   if (!nativeDownloadsSupported || signal.aborted) throw new Error('Downloads unavailable');
-  if (await localDownloadUri(connection, song.id)) return;
-  const { directory, File } = await getFiles(connection);
+  if (await readRecord(connection, song.id, cache).catch(() => null)) return;
+  const { directory, File } = await getFiles(connection, cache);
   directory.create({ intermediates: true, idempotent: true });
   const key = songKey(song.id);
-  const extension = extensionFor(song);
+  const transcode = cache && Platform.OS === 'ios' && !iosFormats.includes(song.suffix?.toLowerCase() ?? '');
+  const extension = transcode ? 'mp3' : extensionFor(song);
   const partial = new File(directory, `${key}.part`);
   const output = new File(directory, `${key}.audio.${extension}`);
   const metadata = new File(directory, `${key}.json`);
   const stagedMetadata = new File(directory, `${key}.json.part`);
   let moved = false;
   try {
-    await File.downloadFileAsync(navidromeUrl(connection, 'download', { id: song.id }), partial, { idempotent: true, signal });
+    await File.downloadFileAsync(navidromeUrl(connection, transcode ? 'stream' : 'download', transcode ? { id: song.id, format: 'mp3' } : { id: song.id }), partial, { idempotent: true, signal, onProgress: ({ bytesWritten, totalBytes }) => {
+      const total = totalBytes > 0 ? totalBytes : song.size;
+      if (total && total > 0) onProgress?.(Math.min(0.99, bytesWritten / total));
+    } });
     const size = partial.size;
-    if (signal.aborted || !size || (song.size && size !== song.size)) throw new Error('Incomplete download');
+    if (signal.aborted || !size || (!transcode && song.size && size !== song.size)) throw new Error('Incomplete download');
     const handle = partial.open();
     try {
       const bytes = await handle.readBytes(Math.min(size, 128));
@@ -98,4 +103,70 @@ export async function removeDownload(connection: NavidromeConnection, song: Navi
   if (!record) return;
   record.audio.delete();
   record.metadata.delete();
+}
+
+// Playback files live in the OS-managed cache, independently of offline downloads.
+const caching = new Map<string, Promise<string | undefined>>();
+const recentlyCached = new Map<string, number>();
+const webCache = new Map<string, string>();
+
+export async function cachedPlaybackUri(connection: NavidromeConnection, id: string) {
+  const offline = await localDownloadUri(connection, id);
+  if (offline || !nativeDownloadsSupported) return offline;
+  try { return (await readRecord(connection, id, true))?.audio.uri; } catch { return undefined; }
+}
+
+export async function playbackUri(connection: NavidromeConnection, song: NavidromeSong) {
+  const offline = await localDownloadUri(connection, song.id);
+  if (offline) return offline;
+  const key = `${downloadAccountKey(connection)}:${songKey(song.id)}`;
+  const existing = caching.get(key);
+  if (existing) return existing;
+  const task = (async () => {
+    try {
+      if (Platform.OS === 'web') {
+        const cached = webCache.get(key);
+        if (cached) {
+          webCache.delete(key);
+          webCache.set(key, cached);
+          return cached;
+        }
+        const response = await fetch(getStreamUrl(connection, song));
+        if (!response.ok) return undefined;
+        const blob = await response.blob();
+        if (!blob.size || /json|xml|text\//i.test(blob.type)) return undefined;
+        const uri = URL.createObjectURL(blob);
+        webCache.set(key, uri);
+        if (webCache.size > 12) {
+          const oldest = webCache.keys().next().value;
+          if (oldest) {
+            URL.revokeObjectURL(webCache.get(oldest)!);
+            webCache.delete(oldest);
+          }
+        }
+        return uri;
+      }
+      if (!nativeDownloadsSupported) return undefined;
+      recentlyCached.set(key, Date.now());
+      await downloadSong(connection, song, new AbortController().signal, undefined, true);
+      const record = await readRecord(connection, song.id, true);
+      const { directory, File } = await getFiles(connection, true);
+      // Keep a small rolling cache and leave in-flight downloads alone.
+      const entries = directory.list();
+      const files = entries.filter((file) => file instanceof File && /^[a-f0-9]{64}\.json$/.test(file.name));
+      const prefix = `${downloadAccountKey(connection)}:`;
+      files.sort((a, b) => (recentlyCached.get(prefix + b.name.slice(0, 64)) ?? 0) - (recentlyCached.get(prefix + a.name.slice(0, 64)) ?? 0));
+      for (const metadata of files.slice(12)) {
+        const hash = metadata.name.slice(0, 64);
+        if (caching.has(prefix + hash)) continue;
+        for (const file of entries) {
+          if (file.name.startsWith(`${hash}.`)) file.delete();
+        }
+        recentlyCached.delete(prefix + hash);
+      }
+      return record?.audio.uri;
+    } catch { return undefined; }
+  })();
+  caching.set(key, task);
+  try { return await task; } finally { caching.delete(key); }
 }

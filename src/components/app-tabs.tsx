@@ -11,7 +11,7 @@ export default function AppTabs() {
   const { _ } = useLingui();
 
   return (
-    <NativeTabs tintColor={t.palette.accent} minimizeBehavior="never">
+    <NativeTabs tintColor={t.palette.accent} minimizeBehavior="onScrollDown">
       {Platform.OS === 'ios' && (
         <NativeTabs.BottomAccessory>
           <PlayerAccessory />
@@ -21,9 +21,9 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
         <NativeTabs.Trigger.Label>{_(pageMessages.home)}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="new">
-        <NativeTabs.Trigger.Icon sf="sparkles" />
-        <NativeTabs.Trigger.Label>{_(pageMessages.new)}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="community">
+        <NativeTabs.Trigger.Icon sf="person.2.fill" />
+        <NativeTabs.Trigger.Label>{_(pageMessages.community)}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="radio">
         <NativeTabs.Trigger.Icon sf="dot.radiowaves.left.and.right" />

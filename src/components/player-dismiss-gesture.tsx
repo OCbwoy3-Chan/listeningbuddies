@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState, type PropsWithChildren } from 'react';
-import { Platform, StyleSheet, View, useWindowDimensions, type PointerEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
+import { AppState, Platform, StyleSheet, View, useWindowDimensions, type PointerEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -8,6 +8,7 @@ type Props = PropsWithChildren<{
   onDismiss: () => void;
   headerOnly: boolean;
   headerHeight: number;
+  focused: boolean;
 }>;
 
 type DragPointer = {
@@ -22,27 +23,45 @@ type DragPointer = {
 
 const activationDistance = 10;
 
-export function PlayerDismissGesture({ children, onDismiss, headerOnly, headerHeight }: Props) {
+export function PlayerDismissGesture({ children, onDismiss, headerOnly, headerHeight, focused }: Props) {
   const { height: windowHeight } = useWindowDimensions();
   const [measuredHeight, setMeasuredHeight] = useState(0);
   const height = Math.max(1, measuredHeight || windowHeight);
   const reducedMotion = useReducedMotion();
   const offset = useSharedValue(0);
   const startOffset = useSharedValue(0);
+  const dragging = useSharedValue(false);
+  const pointer = useRef<DragPointer | null>(null);
+
+  useEffect(() => {
+    const reset = () => {
+      pointer.current = null;
+      dragging.set(false);
+      cancelAnimation(offset);
+      offset.set(0);
+      startOffset.set(0);
+    };
+    reset();
+    const subscription = AppState.addEventListener('change', reset);
+    return () => { subscription.remove(); reset(); };
+  }, [focused, dragging, offset, startOffset]);
 
   const begin = useCallback(() => {
     'worklet';
     cancelAnimation(offset);
     startOffset.set(offset.get());
-  }, [offset, startOffset]);
+    dragging.set(true);
+  }, [offset, startOffset, dragging]);
 
   const update = useCallback((translation: number) => {
     'worklet';
-    offset.set(Math.max(0, Math.min(height, startOffset.get() + translation)));
-  }, [height, offset, startOffset]);
+    if (dragging.get()) offset.set(Math.max(0, Math.min(height, startOffset.get() + translation)));
+  }, [height, offset, startOffset, dragging]);
 
   const settle = useCallback((velocity: number, success: boolean) => {
     'worklet';
+    if (!dragging.get()) return;
+    dragging.set(false);
     // Project the release using the same deceleration rate as a normal iOS scroll.
     const projected = offset.get() + (velocity / 1000) * 0.998 / (1 - 0.998);
     const dismiss = success && offset.get() > 0 && projected >= height / 2;
@@ -55,9 +74,10 @@ export function PlayerDismissGesture({ children, onDismiss, headerOnly, headerHe
     }, (finished) => {
       if (finished && dismiss) scheduleOnRN(onDismiss);
     }));
-  }, [height, offset, onDismiss]);
+  }, [height, offset, onDismiss, dragging]);
 
   const pan = useMemo(() => Gesture.Pan()
+    .enabled(focused)
     .maxPointers(1)
     .activeOffsetY([-activationDistance, activationDistance])
     .failOffsetX([-activationDistance, activationDistance])
@@ -75,8 +95,12 @@ export function PlayerDismissGesture({ children, onDismiss, headerOnly, headerHe
     .onEnd(({ translationY, velocityY }, success) => {
       if (success) update(translationY);
       settle(velocityY, success);
+    })
+    .onFinalize(() => {
+      // A recognizer can finalize without delivering a normal end event.
+      if (dragging.get()) settle(0, false);
     }),
-  [begin, headerHeight, headerOnly, offset, reducedMotion, settle, update]);
+  [begin, headerHeight, headerOnly, offset, reducedMotion, settle, update, dragging, focused]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: reducedMotion ? 0 : offset.get() }],
@@ -84,11 +108,10 @@ export function PlayerDismissGesture({ children, onDismiss, headerOnly, headerHe
   }));
 
   // Use pointer capture on web, matching the existing horizontal track gesture.
-  const pointer = useRef<DragPointer | null>(null);
 
   function pointerDown(event: PointerEvent) {
     const { pointerId, clientX, clientY, isPrimary, button } = event.nativeEvent;
-    if (!isPrimary || button !== 0) return;
+    if (!focused || !isPrimary || button !== 0) return;
     const root = event.currentTarget as unknown as HTMLElement;
     const y = clientY - root.getBoundingClientRect().top;
     const top = reducedMotion ? 0 : offset.get();
@@ -145,6 +168,12 @@ export function PlayerDismissGesture({ children, onDismiss, headerOnly, headerHe
 
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
-  surface: { flex: 1 },
+  surface: {
+    flex: 1,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: { borderRadius: 44, borderCurve: 'continuous' },
+    }),
+  },
   webDrag: { touchAction: 'none' },
 });

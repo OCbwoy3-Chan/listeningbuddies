@@ -9,12 +9,15 @@ type GlassIconButtonProps = PropsWithChildren<{
   onPress: () => void;
   disabled?: boolean;
   size?: number;
+  expand?: boolean;
+  colorScheme?: 'auto' | 'light' | 'dark';
+  fallbackBackgroundColor?: string;
 }>;
 
-export function GlassIconButton({ accessibilityLabel, onPress, children, disabled = false, size = 44 }: GlassIconButtonProps) {
+export function GlassIconButton({ accessibilityLabel, onPress, children, disabled = false, size = 44, expand = false, colorScheme = 'auto', fallbackBackgroundColor }: GlassIconButtonProps) {
   const { palette } = useTheme();
   const glassAvailable = isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
-  const circle = [styles.circle, { width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.5 : 1 }];
+  const circle = [{ height: size, borderRadius: size / 2, opacity: disabled ? 0.5 : 1 }, expand ? { flex: 1 } : { width: size }];
   const content = (
     <Pressable
       accessibilityRole="button"
@@ -29,17 +32,16 @@ export function GlassIconButton({ accessibilityLabel, onPress, children, disable
   );
 
   return glassAvailable ? (
-    <GlassView isInteractive={!disabled} glassEffectStyle="regular" style={circle}>
+    <GlassView isInteractive={!disabled} glassEffectStyle="regular" colorScheme={colorScheme} style={circle}>
       {content}
     </GlassView>
   ) : (
-    <View style={[circle, { backgroundColor: palette.surface, borderColor: palette.separator, borderWidth: StyleSheet.hairlineWidth }]}>
+    <View style={[circle, { backgroundColor: fallbackBackgroundColor ?? palette.surface, borderColor: palette.separator, borderWidth: StyleSheet.hairlineWidth }]}>
       {content}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  circle: { width: 44, height: 44, borderRadius: 22 },
   content: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

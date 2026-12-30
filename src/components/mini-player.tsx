@@ -1,30 +1,38 @@
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import { router } from 'expo-router';
+import { useState } from 'react';
+import { ChoiceSheet } from './choice-sheet';
+import { useTrackActions } from './track-actions';
+import { pinHref } from './library/pin-actions';
+import { songPin } from '@/music/library-pins';
+import { Link, router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { atoms as a, useTheme } from '@/alf';
+import { atoms as a, tokens, useTheme } from '@/alf';
 import { playerMessages } from '@/i18n/messages';
 import { usePlayer } from '@/music/player-provider';
 import { SongArtwork } from './song-artwork';
 import { AppText } from './ui';
 import { TrackSwipeArea } from './track-swipe-area';
+import { MediaMenuPreview } from './library/media-menu-preview';
 
 export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
   const t = useTheme();
   const { _ } = useLingui();
-  const { song, busy, pendingSongId, available, canSkipNext, canSkipPreviousTrack, toggle, skipNext, skipPreviousTrack } = usePlayer();
+  const { song, busy, available, canSkipNext, canSkipPreviousTrack, toggle, skipNext, skipPreviousTrack } = usePlayer();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const actions = useTrackActions(song);
   const disabled = !available || !song || busy;
-  const buffering = busy || (!!song && pendingSongId === song.id);
-  const playDisabled = disabled || buffering;
+  const playDisabled = !available || !song;
   const nextDisabled = disabled || !canSkipNext;
 
-  return (
-    <GestureHandlerRootView style={[a.flex_1, a.flex_row, a.items_center, { paddingHorizontal: compact ? 8 : 12, gap: compact ? 6 : 12 }]}>
-      <TrackSwipeArea style={styles.trackArea} clip>
-        <Pressable accessibilityRole="button" accessibilityLabel={_(msg`Open player`)}
+  // Link.Trigger merges static styles through its Slot. A Pressable style callback
+  // can lose the row layout when the native context menu is attached.
+  const trackTrigger = (
+        <Pressable accessibilityRole="button" accessibilityLabel={song ? `${_(msg`Open player`)}, ${song.title}${song.artist ? `, ${song.artist}` : ''}` : _(msg`Open player`)}
           accessibilityActions={disabled ? [] : [
             ...(canSkipPreviousTrack ? [{ name: 'previous', label: _(msg`Previous song`) }] : []),
             ...(canSkipNext ? [{ name: 'next', label: _(msg`Next song`) }] : []),
@@ -34,32 +42,68 @@ export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
             if (nativeEvent.actionName === 'next' && canSkipNext) skipNext();
             if (nativeEvent.actionName === 'previous' && canSkipPreviousTrack) skipPreviousTrack();
           }}
-          onPress={() => router.push('/player')}
-          style={({ pressed }) => [styles.song, pressed && { opacity: 0.65 }]}>
-          <SongArtwork coverArt={song?.coverArt} size={compact ? 30 : 40} />
-          <View style={a.flex_1}>
-            <AppText numberOfLines={1} variant={compact ? 'caption' : 'subheadline'} style={a.font_semibold}>
-              {song?.title || _(playerMessages.notPlaying)}
-            </AppText>
-            {!!song?.artist && <AppText numberOfLines={1} variant="caption" tone="secondary">{song.artist}</AppText>}
+          onPress={Platform.OS !== 'ios' || !song ? () => router.navigate('/player') : undefined}
+          onLongPress={Platform.OS !== 'ios' && song ? () => setMenuOpen(true) : undefined}
+          style={styles.trackTrigger}>
+          <View style={a.flex_shrink_0}>
+            <SongArtwork coverArt={song?.coverArt} size={tokens.space._4xl} radius={tokens.space.xs} />
           </View>
+          <TrackSwipeArea style={styles.trackArea} clip>
+            <View style={[a.flex_1, a.justify_center]}>
+              <AppText numberOfLines={1} variant="subheadline" style={a.font_semibold}>
+                {song?.title || _(playerMessages.notPlaying)}
+              </AppText>
+              {!!song?.artist && <AppText numberOfLines={1} variant="caption" tone="secondary">{song.artist}</AppText>}
+            </View>
+          </TrackSwipeArea>
         </Pressable>
-      </TrackSwipeArea>
+  );
+  const { quickActions, libraryActions, destinations, informationActions, downloadActions, previewItem: item } = actions;
+
+  return (
+    <>
+    <GestureHandlerRootView style={[a.w_full, a.h_full, a.flex_row, a.items_center, compact ? a.pl_md : a.pl_lg, a.pr_sm]}>
+      <View style={styles.trackArea}>
+        {Platform.OS === 'ios' && item ? <Link key={item.id} href={pinHref(item)} asChild onPress={event => {
+          event.preventDefault();
+          router.navigate('/player');
+        }}>
+          <Link.Trigger>{trackTrigger}</Link.Trigger>
+          <Link.Preview style={{ width: Math.min(width - 40, 340), height: Math.max(124, 92 * fontScale) }}>
+            <MediaMenuPreview item={item} />
+          </Link.Preview>
+          <Link.Menu>
+            <Link.Menu inline elementSize="medium">
+              {quickActions.map(action => <Link.MenuAction key={action.label} icon={action.icon} disabled={action.disabled} onPress={action.onPress}>{action.label}</Link.MenuAction>)}
+            </Link.Menu>
+            <Link.Menu inline>
+              {libraryActions.map(action => <Link.MenuAction key={action.label} icon={action.icon} subtitle={action.subtitle} disabled={action.disabled} onPress={action.onPress}>{action.label}</Link.MenuAction>)}
+            </Link.Menu>
+            <Link.Menu inline>
+            {!!destinations.length && <Link.Menu title={_(msg`Go to`)} icon="arrow.up.right">
+              {destinations.map(action => <Link.MenuAction key={action.label} icon={action.icon} subtitle={action.subtitle} onPress={action.onPress}>{action.label}</Link.MenuAction>)}
+            </Link.Menu>}
+            {informationActions.map(action => <Link.MenuAction key={action.label} icon={action.icon} disabled={action.disabled} onPress={action.onPress}>{action.label}</Link.MenuAction>)}
+            </Link.Menu>
+            {!!downloadActions.length && <Link.Menu inline>
+              {downloadActions.map(action => <Link.MenuAction key={action.label} icon={action.icon} disabled={action.disabled} onPress={action.onPress}>{action.label}</Link.MenuAction>)}
+            </Link.Menu>}
+          </Link.Menu>
+        </Link> : trackTrigger}
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={song?.isPlaying ? _(msg`Pause`) : _(msg`Play`)}
-        accessibilityState={{ disabled: playDisabled, busy: buffering }}
+        accessibilityState={{ disabled: playDisabled }}
         disabled={playDisabled}
         onPress={toggle}
-        style={({ pressed }) => [styles.control, compact && styles.compactControl, { opacity: buffering ? 1 : playDisabled || pressed ? 0.4 : 1 }]}
+        style={({ pressed }) => [styles.control, { opacity: playDisabled || pressed ? 0.4 : 1 }]}
       >
-        {buffering ? <ActivityIndicator color={t.palette.accent} /> : (
-          <SymbolView
-            name={song?.isPlaying ? { ios: 'pause.fill', android: 'pause', web: 'pause' } : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
-            size={compact ? 18 : 24}
-            tintColor={t.palette.text}
-          />
-        )}
+        <SymbolView
+          name={song?.isPlaying ? { ios: 'pause.fill', android: 'pause', web: 'pause' } : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
+          size={22}
+          tintColor={t.palette.text}
+        />
       </Pressable>
       {!compact && (
         <Pressable
@@ -74,12 +118,25 @@ export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
         </Pressable>
       )}
     </GestureHandlerRootView>
+    <ChoiceSheet visible={Platform.OS !== 'ios' && menuOpen && !!song} title={_(msg`Song options`)} onClose={() => setMenuOpen(false)} actions={actions.groups.flat()}>
+      {song && <Pressable accessibilityRole="button" onPress={() => { setMenuOpen(false); router.push(pinHref(songPin(song))); }} style={[styles.song, { padding: 8, marginBottom: 8 }]}>
+        <SongArtwork coverArt={song.coverArt} size={80} />
+        <View style={a.flex_1}>
+          <AppText variant="headline">{song.title}</AppText>
+          <AppText tone="secondary">{song.artist}</AppText>
+          {!!song.album && <AppText tone="secondary">{song.album}</AppText>}
+        </View>
+        <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={t.palette.textSecondary} size={20} />
+      </Pressable>}
+    </ChoiceSheet>
+    {actions.dialogs}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  trackArea: { flex: 1, minWidth: 0 },
-  song: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  control: { alignItems: 'center', justifyContent: 'center', width: 44, height: 44 },
-  compactControl: { width: 32, height: 38 },
+  trackArea: { ...a.flex_1, ...a.justify_center, minWidth: 0, height: 44 },
+  trackTrigger: { ...a.w_full, ...a.h_full, ...a.flex_row, ...a.items_center, ...a.gap_sm },
+  song: { ...a.w_full, ...a.flex_row, ...a.items_center, ...a.gap_sm, minHeight: 44 },
+  control: { ...a.items_center, ...a.justify_center, ...a.flex_shrink_0, width: 44, height: 44 },
 });

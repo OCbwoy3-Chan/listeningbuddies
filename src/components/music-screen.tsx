@@ -1,3 +1,4 @@
+import { TabScroll } from '@/components/tab-scroll';
 import { useLingui } from '@lingui/react';
 import type { MessageDescriptor } from '@lingui/core';
 import type { PropsWithChildren } from 'react';
@@ -11,13 +12,13 @@ export default function MusicScreen({ title, children }: PropsWithChildren<{ tit
   const t = useTheme();
 
   return (
-    <ScrollView
+    <TabScroll><ScrollView
       style={[a.flex_1, t.atoms.bg]}
       contentInsetAdjustmentBehavior="automatic"
     >
       <MusicScreenHeader title={title} />
       {children}
-    </ScrollView>
+    </ScrollView></TabScroll>
   );
 }
 

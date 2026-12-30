@@ -1,20 +1,45 @@
 import { Image } from 'expo-image';
+import { useQuery } from '@tanstack/react-query';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
 import { StyleSheet, View } from 'react-native';
 
 import { atoms as a, useTheme } from '@/alf';
 import { useConnection } from '@/music/connection-provider';
 import { getArtworkUrl } from '@/music/navidrome';
+import { musicBrainzJson } from '@/music/musicbrainz';
+import { coverUrl } from '@/teal/api';
 
-export function SongArtwork({ coverArt, size = 48, radius = 8, animated = false }: { coverArt?: string; size?: number; radius?: number; animated?: boolean }) {
+export function SongArtwork({ coverArt, fallbackUri, size = 48, radius = 8, animated = false, onLocalArtworkError, onArtworkChange }: { coverArt?: string; fallbackUri?: string; size?: number; radius?: number; animated?: boolean; onLocalArtworkError?: () => void; onArtworkChange?: (uri?: string) => void }) {
   const t = useTheme();
   const reduceMotion = useReducedMotion();
   const [failedArtwork, setFailedArtwork] = useState<string>();
+  const [failedFallback, setFailedFallback] = useState<string>();
+  const [failedGroup, setFailedGroup] = useState<string>();
   const { connection } = useConnection();
   const requestedSize = size > 200 ? 800 : size > 100 ? 400 : 200;
-  const artwork = connection && coverArt ? getArtworkUrl(connection, coverArt, requestedSize) : undefined;
+  const localArtwork = connection && coverArt ? getArtworkUrl(connection, coverArt, requestedSize) : undefined;
+  const releaseId = fallbackUri?.match(/^https:\/\/coverartarchive\.org\/release\/([\da-f-]{36})\/front-\d+$/i)?.[1];
+  const group = useQuery({
+    queryKey: ['musicbrainz', 'release-group-for-cover', releaseId],
+    queryFn: async ({ signal }) => {
+      const release = await musicBrainzJson<{ 'release-group'?: { id?: string } }>(`/ws/2/release/${releaseId}?inc=release-groups&fmt=json`, signal);
+      return release['release-group']?.id ?? null;
+    },
+    enabled: !!releaseId && fallbackUri === failedFallback,
+    staleTime: Infinity,
+    gcTime: 24 * 60 * 60_000,
+    retry: false,
+  });
+  const groupArtwork = coverUrl(group.data ?? undefined, 'release-group');
+  const artwork = localArtwork && localArtwork !== failedArtwork
+    ? localArtwork
+    : fallbackUri !== failedFallback
+      ? fallbackUri
+      : groupArtwork !== failedGroup ? groupArtwork : undefined;
+
+  useEffect(() => { onArtworkChange?.(artwork); }, [artwork, onArtworkChange]);
 
   return (
     <View style={[a.items_center, a.justify_center, animated ? styles.playerPlaceholder : t.atoms.bg_selected, styles.artwork, { width: size, height: size, borderRadius: radius }]}>
@@ -24,9 +49,14 @@ export function SongArtwork({ coverArt, size = 48, radius = 8, animated = false 
           source={{ uri: artwork }}
           cachePolicy={animated ? 'memory-disk' : 'memory'}
           transition={animated && !reduceMotion ? 220 : 0}
-          onError={() => setFailedArtwork(artwork)}
-          onLoad={() => setFailedArtwork(undefined)}
-          style={[StyleSheet.absoluteFill, failedArtwork === artwork && styles.hidden]}
+          onError={() => {
+            if (artwork === localArtwork) {
+              setFailedArtwork(artwork);
+              onLocalArtworkError?.();
+            } else if (artwork === fallbackUri) setFailedFallback(artwork);
+            else setFailedGroup(artwork);
+          }}
+          style={StyleSheet.absoluteFill}
           contentFit="cover"
           recyclingKey={animated ? undefined : artwork}
           accessibilityElementsHidden
@@ -38,7 +68,6 @@ export function SongArtwork({ coverArt, size = 48, radius = 8, animated = false 
 }
 
 const styles = StyleSheet.create({
-  hidden: { opacity: 0 },
   playerPlaceholder: { backgroundColor: '#302B39' },
   artwork: { borderRadius: 8, overflow: 'hidden' },
 });

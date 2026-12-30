@@ -1,3 +1,4 @@
+import { TabScroll } from '@/components/tab-scroll';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { router } from 'expo-router';
@@ -5,7 +6,8 @@ import { SymbolView } from 'expo-symbols';
 import { useMemo } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { useTheme } from '@/alf';
+import { accountHref } from '@/navigation/routes';
+import { atoms as a, tokens, useTheme } from '@/alf';
 import { MusicScreenHeader } from '@/components/music-screen';
 import { SongArtwork } from '@/components/song-artwork';
 import { AppButton, AppText } from '@/components/ui';
@@ -22,7 +24,7 @@ export default function HomeScreen() {
   const { query, items } = useSongs();
   const player = usePlayer();
   const featuredWidth = Math.min(300, Math.round(width * 0.72));
-  const tileWidth = Math.min(176, Math.round(width * 0.41));
+  const tileWidth = Math.min(180, Math.floor((width - 2 * tokens.space.xl - tokens.space.md) / 2));
 
   const picks = useMemo(() => {
     const albums = new Set<string>();
@@ -34,14 +36,13 @@ export default function HomeScreen() {
     }).slice(0, 6);
   }, [items]);
 
-  const disabled = !player.available || player.busy;
   const recent = player.recentlyPlayed;
   const featuredIds = new Set(picks.map((song) => song.id));
   const more = items.filter((song) => !featuredIds.has(song.id)).slice(0, 12);
   const shelf = recent.length ? recent : more.length ? more : picks;
 
   return (
-    <ScrollView
+    <TabScroll><ScrollView
       style={{ flex: 1, backgroundColor: palette.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}
@@ -54,7 +55,7 @@ export default function HomeScreen() {
           <SymbolView name={{ ios: 'music.note.house', android: 'library_music', web: 'library_music' }} size={42} tintColor={palette.accent} />
           <AppText variant="title">{_(msg`Your music lives here`)}</AppText>
           <AppText tone="secondary">{_(msg`Connect Navidrome to browse and play songs from your library.`)}</AppText>
-          <AppButton label={_(msg`Connect Navidrome`)} onPress={() => router.push('/account')} />
+          <AppButton label={_(msg`Connect Navidrome`)} onPress={() => router.push(accountHref)} />
         </View>
       ) : query.isError && !items.length ? (
         <View style={styles.emptyCard}>
@@ -77,7 +78,7 @@ export default function HomeScreen() {
                   <Pressable key={song.id} accessibilityRole="button"
                     accessibilityLabel={`${song.title}, ${song.artist ?? ''}`}
                     accessibilityHint={playing ? _(msg`Pause`) : _(msg`Play`)}
-                    disabled={disabled} onPress={() => player.playSong(song.id)}
+                    disabled={!player.available || (player.busy && player.song?.id !== song.id)} onPress={() => player.playSong(song.id)}
                     style={({ pressed }) => [styles.feature, { width: featuredWidth, opacity: pressed ? 0.8 : 1 }]}>
                     <SongArtwork coverArt={song.coverArt} size={featuredWidth} radius={0} />
                     <View style={styles.featureDetails}>
@@ -86,7 +87,7 @@ export default function HomeScreen() {
                         <AppText style={styles.featureArtist} numberOfLines={1}>{song.artist || song.album}</AppText>
                       </View>
                       <View style={styles.playBadge}>
-                        {player.pendingSongId === song.id
+                        {player.pendingSongId === song.id && player.song?.id !== song.id
                           ? <ActivityIndicator color="#251638" />
                           : <SymbolView name={playing ? { ios: 'pause.fill', android: 'pause', web: 'pause' } : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }} size={22} tintColor="#251638" />}
                       </View>
@@ -107,9 +108,9 @@ export default function HomeScreen() {
                 <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={palette.accent} size={14} />
               </Pressable>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[a.px_20, a.gap_md]}>
               {shelf.map((song) => (
-                <Pressable key={song.id} accessibilityRole="button" disabled={disabled}
+                <Pressable key={song.id} accessibilityRole="button" disabled={!player.available || (player.busy && player.song?.id !== song.id)}
                   accessibilityLabel={`${song.title}, ${song.artist ?? ''}`}
                   onPress={() => player.playSong(song.id)}
                   style={({ pressed }) => [{ width: tileWidth, opacity: pressed ? 0.7 : 1 }]}>
@@ -123,7 +124,7 @@ export default function HomeScreen() {
           {player.audioUnavailable && <AppText tone="secondary" style={styles.status}>{_(msg`Update your development build to enable Navidrome playback.`)}</AppText>}
         </>
       )}
-    </ScrollView>
+    </ScrollView></TabScroll>
   );
 }
 

@@ -15,7 +15,7 @@ export type NavidromeSong = {
   title: string;
   artist?: string;
   artistId?: string;
-  artists?: { id: string; name: string }[];
+  artists?: { id: string; name: string; musicBrainzId?: string }[];
   album?: string;
   albumId?: string;
   track?: number;
@@ -24,23 +24,32 @@ export type NavidromeSong = {
   playCount?: number;
   coverArt?: string;
   duration?: number;
+  musicBrainzId?: string;
+  recordingMbId?: string;
+  trackMbId?: string;
+  releaseMbId?: string;
+  isrc?: string[] | string;
   suffix?: string;
   size?: number;
   starred?: string;
 };
 
-export type NavidromeAlbum = { id: string; name: string; artist?: string; artistId?: string; coverArt?: string; year?: number; genre?: string; starred?: string; songCount?: number; song?: NavidromeSong[] };
-export type NavidromeArtist = { id: string; name: string; coverArt?: string; album?: NavidromeAlbum[] };
+export type NavidromeAlbum = { id: string; name: string; artist?: string; artistId?: string; artists?: { id: string; name: string; musicBrainzId?: string }[]; coverArt?: string; year?: number; genre?: string; starred?: string; songCount?: number; song?: NavidromeSong[]; musicBrainzId?: string };
+export type NavidromeArtist = { id: string; name: string; coverArt?: string; album?: NavidromeAlbum[]; musicBrainzId?: string };
 export type NavidromePlaylist = { id: string; name: string; owner?: string; coverArt?: string; entry?: NavidromeSong[] };
 export type LyricLine = { value: string; start?: number };
 
 type SubsonicResponse = {
   status: 'ok' | 'failed';
   error?: { code: number };
-  searchResult3?: { song?: NavidromeSong[] };
+  searchResult3?: SearchResults;
+  albumList2?: { album?: NavidromeAlbum[] };
+  artists?: { index?: { artist?: NavidromeArtist[] }[] };
+  genres?: { genre?: NavidromeGenre[] };
   song?: NavidromeSong;
   album?: NavidromeAlbum;
   artist?: NavidromeArtist;
+  starred2?: { song?: NavidromeSong[] };
   topSongs?: { song?: NavidromeSong[] };
   playlists?: { playlist?: NavidromePlaylist[] };
   playlist?: NavidromePlaylist;
@@ -120,6 +129,10 @@ export async function getSongs(connection: NavidromeConnection, offset: number, 
   return response.searchResult3?.song ?? [];
 }
 
+export async function getFavoriteSongs(connection: NavidromeConnection, signal?: AbortSignal) {
+  return (await request(connection, 'getStarred2', {}, signal)).starred2?.song ?? [];
+}
+
 export async function setSongFavorite(connection: NavidromeConnection, id: string, favorite: boolean) {
   await request(connection, favorite ? 'star' : 'unstar', { id });
 }
@@ -194,3 +207,22 @@ export function getStreamUrl(connection: NavidromeConnection, song: NavidromeSon
 export function getArtworkUrl(connection: NavidromeConnection, coverArt: string, size = 200) {
   return navidromeUrl(connection, 'getCoverArt', { id: coverArt, size: String(size) });
 }
+export type SearchResults = { song?: NavidromeSong[]; album?: NavidromeAlbum[]; artist?: NavidromeArtist[] };
+export type NavidromeGenre = { value: string; albumCount: number; songCount: number };
+
+export async function searchLibrary(connection: NavidromeConnection, query: string, signal?: AbortSignal): Promise<SearchResults> {
+  return (await request(connection, 'search3', { query, songCount: '50', albumCount: '30', artistCount: '30' }, signal)).searchResult3 ?? {};
+}
+
+export async function getAlbums(connection: NavidromeConnection, type: 'newest' | 'alphabeticalByName' | 'byGenre', offset: number, signal?: AbortSignal, genre?: string, limit = pageSize) {
+  return (await request(connection, 'getAlbumList2', { type, size: String(limit), offset: String(offset), ...(genre ? { genre } : {}) }, signal)).albumList2?.album ?? [];
+}
+
+export async function getArtists(connection: NavidromeConnection, signal?: AbortSignal) {
+  return (await request(connection, 'getArtists', {}, signal)).artists?.index?.flatMap(index => index.artist ?? []) ?? [];
+}
+
+export async function getGenres(connection: NavidromeConnection, signal?: AbortSignal) {
+  return (await request(connection, 'getGenres', {}, signal)).genres?.genre ?? [];
+}
+

@@ -14,6 +14,7 @@ import { PlayerAmbientBackground } from '@/components/player-ambient-background'
 import { PlayerArtwork } from '@/components/player-artwork';
 import { PlayerDismissGesture } from '@/components/player-dismiss-gesture';
 import { PlayerDismissHandle } from '@/components/player-dismiss-handle';
+import { IOSProgressSlider } from '@/components/ios-progress-slider';
 import { PlayerSlider } from '@/components/player-slider';
 import { SongArtwork } from '@/components/song-artwork';
 import { TrackSwipeArea } from '@/components/track-swipe-area';
@@ -51,6 +52,7 @@ export default function PlayerScreen() {
   const activeLyrics = showLyrics && hasLyrics;
   const showPanel = showQueue || activeLyrics;
   const dismissing = useRef(false);
+  const focused = useIsFocused();
   const dimensions = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
@@ -67,11 +69,11 @@ export default function PlayerScreen() {
   const artworkSize = Math.min(Math.max(1, width - horizontalPadding * 2), 440, availableArtworkHeight);
 
   const close = useCallback(() => {
-    if (dismissing.current) return;
+    if (!focused || dismissing.current) return;
     dismissing.current = true;
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)');
-  }, []);
+  }, [focused]);
 
   const body = (
     <View style={[styles.body, artworkOverflows ? { height: bodyHeight } : styles.boundedBody ]}>
@@ -82,9 +84,7 @@ export default function PlayerScreen() {
         </View>
       ) : (
         <View style={styles.artworkArea} onLayout={({ nativeEvent }) => setArtworkHeight(nativeEvent.layout.height)}>
-          <TrackSwipeArea style={{ width: artworkSize, height: artworkSize }}>
-            <PlayerArtwork coverArt={player.song?.coverArt} size={artworkSize} playing={!!player.song?.isPlaying} />
-          </TrackSwipeArea>
+          <PlayerArtwork coverArt={player.song?.coverArt} size={artworkSize} playing={!!player.song?.isPlaying} />
         </View>
       )}
       <View style={styles.bottom} onLayout={({ nativeEvent }) => {
@@ -116,7 +116,7 @@ export default function PlayerScreen() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <PlayerDismissGesture onDismiss={close} headerOnly={showPanel || artworkOverflows} headerHeight={insets.top + 44}>
+      <PlayerDismissGesture focused={focused} onDismiss={close} headerOnly={showPanel || artworkOverflows} headerHeight={insets.top + 44}>
         <SafeAreaView style={styles.screen}>
           <StatusBar style="light" />
           <PlayerAmbientBackground coverArt={player.song?.coverArt} />
@@ -148,11 +148,9 @@ function TrackDetails({ compact = false }: { compact?: boolean }) {
   return (
     <View style={[styles.details, compact && styles.compactDetails]}>
       {compact && <SongArtwork coverArt={player.song?.coverArt} size={64} radius={12} />}
-      {compact ? (
-        <TrackSwipeArea style={styles.metadata} clip>
-          <TrackMetadata compact artistMenu={actions.artistMenu} />
-        </TrackSwipeArea>
-      ) : <View style={styles.metadata}><TrackMetadata artistMenu={actions.artistMenu} /></View>}
+      <TrackSwipeArea style={styles.metadata} clip>
+        <TrackMetadata compact={compact} artistMenu={actions.artistMenu} />
+      </TrackSwipeArea>
       <PlayerButton label={favorite ? _(msg`Remove from favorites`) : _(msg`Add to favorites`)}
         icon={favorite ? { ios: 'star.fill', android: 'star', web: 'star' } : { ios: 'star', android: 'star_border', web: 'star_border' }}
         size={23} color={favorite ? accent : foreground} selected={favorite} disabled={!player.song || player.favoriteBusy}
@@ -168,10 +166,7 @@ function TrackMetadata({ compact = false, artistMenu }: { compact?: boolean; art
   const { song } = usePlayer();
   return (
     <View style={styles.metadataText}>
-      {compact ? <AppText accessibilityRole="header" numberOfLines={2} style={[styles.songTitle, styles.compactTitle]}>{song?.title || _(playerMessages.notPlaying)}</AppText> :
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxWidth: '100%' }} key={song?.id}>
-          <AppText accessibilityRole="header" numberOfLines={1} style={styles.songTitle}>{song?.title || _(playerMessages.notPlaying)}</AppText>
-        </ScrollView>}
+      <AppText accessibilityRole="header" numberOfLines={compact ? 2 : 1} style={[styles.songTitle, compact && styles.compactTitle]}>{song?.title || _(playerMessages.notPlaying)}</AppText>
       {artistMenu ?? (!!song?.artist && <AppText numberOfLines={2} style={styles.artist}>{song.artist}</AppText>)}
     </View>
   );
@@ -248,16 +243,17 @@ function PlaybackProgress({ disabled }: { disabled: boolean }) {
   const { position, duration } = usePlaybackTimeline();
   const [scrubFraction, setScrubFraction] = useState<number | null>(null);
   const total = duration > 0 ? duration : Math.max(0, player.song?.duration ?? 0);
+  const ProgressSlider = Platform.OS === 'ios' ? IOSProgressSlider : PlayerSlider;
   const elapsed = scrubFraction === null ? Math.min(position, total) : scrubFraction * total;
 
   return (
     <View>
-      <PlayerSlider label={_(msg`Playback position`)}
+      <ProgressSlider label={_(msg`Playback position`)}
         value={total > 0 ? Math.min(position, total) / total : 0} disabled={disabled || duration <= 0}
         onPreview={setScrubFraction} onChange={(fraction) => player.seek(fraction * duration)} />
-      <View style={styles.times}>
-        <AppText variant="caption" style={styles.time}>{formatTime(elapsed)}</AppText>
-        <AppText variant="caption" style={styles.time}>−{formatTime(total - elapsed)}</AppText>
+      <View style={[styles.times, Platform.OS === 'ios' && scrubFraction !== null && { transform: [{ translateY: 3 }, { scaleX: 1.045 }] }]}>
+        <AppText variant="caption" style={[styles.time, Platform.OS === 'ios' && scrubFraction !== null && { color: foreground }]}>{formatTime(elapsed)}</AppText>
+        <AppText variant="caption" style={[styles.time, Platform.OS === 'ios' && scrubFraction !== null && { color: foreground }]}>−{formatTime(total - elapsed)}</AppText>
       </View>
     </View>
   );
@@ -282,7 +278,7 @@ function PlaybackVolume({ disabled }: { disabled: boolean }) {
 
 function LocalVolumeSlider({ label, disabled }: { label: string; disabled: boolean }) {
   const { volume, setVolume } = usePlaybackVolume();
-  return <PlayerSlider label={label} value={volume} disabled={disabled} onChange={setVolume} />;
+  return <PlayerSlider label={label} value={volume} disabled={disabled} relative onChange={setVolume} />;
 }
 
 function PlaybackControls() {
@@ -296,10 +292,9 @@ function PlaybackControls() {
       <View style={styles.transport}>
         <PlayerButton label={_(msg`Previous song`)} icon={{ ios: 'backward.fill', android: 'skip_previous', web: 'skip_previous' }}
           size={37} disabled={disabled || !player.canSkipPrevious} onPress={player.skipPrevious} />
-        <PlayerButton primary busy={player.busy || (!!player.song && player.pendingSongId === player.song.id)}
-          label={player.song?.isPlaying ? _(msg`Pause`) : _(msg`Play`)}
+        <PlayerButton label={player.song?.isPlaying ? _(msg`Pause`) : _(msg`Play`)}
           icon={player.song?.isPlaying ? { ios: 'pause.fill', android: 'pause', web: 'pause' } : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
-          size={40} disabled={disabled} onPress={player.toggle} />
+          size={44} disabled={!player.available || !player.song} onPress={player.toggle} />
         <PlayerButton label={_(msg`Next song`)} icon={{ ios: 'forward.fill', android: 'skip_next', web: 'skip_next' }}
           size={37} disabled={disabled || !player.canSkipNext} onPress={player.skipNext} />
       </View>
@@ -309,12 +304,11 @@ function PlaybackControls() {
   );
 }
 
-function PlayerButton({ label, icon, color = foreground, size = 25, primary, busy, disabled, selected, onPress }: {
+function PlayerButton({ label, icon, color = foreground, size = 25, busy, disabled, selected, onPress }: {
   label: string;
   icon: SymbolViewProps['name'];
   color?: string;
   size?: number;
-  primary?: boolean;
   busy?: boolean;
   disabled?: boolean;
   selected?: boolean;
@@ -323,7 +317,7 @@ function PlayerButton({ label, icon, color = foreground, size = 25, primary, bus
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled || !!busy, busy, selected }}
       disabled={disabled || busy} onPress={onPress}
-      style={({ pressed }) => [styles.button, size > 30 && styles.transportButton, primary && styles.primaryButton,
+      style={({ pressed }) => [styles.button, size > 30 && styles.transportButton,
         selected && styles.selectedButton, (pressed || (disabled && !busy)) && styles.pressed]}>
       {busy ? <ActivityIndicator color={foreground} /> :
         <SymbolView name={icon} tintColor={color} size={size} />}
@@ -369,7 +363,6 @@ const styles = StyleSheet.create({
   transport: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: '8%', alignItems: 'center', paddingVertical: 7 },
   button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   transportButton: { width: 60, height: 60 },
-  primaryButton: { width: 68, height: 68, borderRadius: 34 },
   selectedButton: { backgroundColor: '#C3A6FF22' },
   volume: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   volumeSlider: { flex: 1 },
@@ -389,3 +382,4 @@ const styles = StyleSheet.create({
   loadMore: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   pressed: { opacity: 0.48 },
 });
+

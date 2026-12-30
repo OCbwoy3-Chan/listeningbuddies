@@ -1,10 +1,10 @@
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Image } from 'expo-image';
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect } from 'react';
-import { Alert, PlatformColor, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Platform, PlatformColor, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/alf';
@@ -15,24 +15,19 @@ import { AccountAvatar } from '@/components/account-avatar';
 import { AccountRow } from '@/components/account-row';
 import { NavidromeSettings } from '@/components/navidrome-settings';
 import { AppText, GlassIconButton } from '@/components/ui';
+import { profileHref } from '@/navigation/routes';
 import { Trans } from '@lingui/react/macro';
 
 export default function AccountScreen() {
   const { _ } = useLingui();
   const { palette } = useTheme();
-  const { did, session, status, error, signIn, signOut, restore } = useAccount();
+  const { did, session, status, signIn, signOut, restore } = useAccount();
   const { data: profile } = useAccountProfile();
+  const [handle, setHandle] = useState('');
+  const [showSignIn, setShowSignIn] = useState(false);
   const busy = status !== 'idle';
   const title = profile?.displayName || profile?.handle || (did ? _(msg`Account`) : _(msg`Not logged in`));
   const subtitle = profile?.handle ? `@${profile.handle}` : did ?? '';
-
-  useEffect(() => {
-    if (!error) return;
-    const message = error === 'restore' ? _(msg`Could not restore your saved session. Try again.`)
-      : error === 'signIn' ? _(msg`Could not sign in. Check your handle and try again.`)
-      : _(msg`Could not sign out. Try again.`);
-    Alert.alert(_(msg`Account`), message);
-  }, [error, _]);
 
   function close() {
     if (router.canGoBack()) router.back();
@@ -46,7 +41,12 @@ export default function AccountScreen() {
         void restore();
         return;
       }
-      Alert.alert("wip", `TBD\n${did}`);
+      router.dismissTo(profileHref(session.did), { withAnchor: true });
+      return;
+    }
+
+    if (Platform.OS !== 'ios') {
+      setShowSignIn(true);
       return;
     }
 
@@ -72,7 +72,6 @@ export default function AccountScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={[styles.screen, { backgroundColor: palette.groupedBackground }]}>
         <View style={styles.header}>
           <View style={styles.headerTitle}>
@@ -91,10 +90,42 @@ export default function AccountScreen() {
           <AccountRow icon={<AccountAvatar size={56} />} title={title} subtitle={subtitle} busy={busy} onPress={openAccount} />
           <AppText variant="caption" style={[styles.footer, styles.mutedText]}>
             <Trans>
-              Your ATProto account is used to scrobble to teal.fm.
+              Connect your ATProto account to browse community listening activity.
             </Trans>
           </AppText>
+          {!did && showSignIn && (
+            <View style={[styles.card, styles.section, { backgroundColor: palette.surface }]}>
+              <View style={styles.field}>
+                <AppText variant="subheadline">{_(msg`ATProto handle`)}</AppText>
+                <TextInput
+                  accessibilityLabel={_(msg`ATProto handle`)}
+                  value={handle}
+                  onChangeText={setHandle}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  editable={!busy}
+                  returnKeyType="go"
+                  onSubmitEditing={() => void signIn(handle)}
+                  style={[styles.input, { color: palette.text, backgroundColor: palette.groupedBackground }]}
+                />
+              </View>
+              <Pressable accessibilityRole="button" disabled={busy || !handle.trim()} onPress={() => void signIn(handle)} style={styles.settingRow}>
+                <AppText variant="body" tone="accent">{_(msg`Sign In`)}</AppText>
+              </Pressable>
+            </View>
+          )}
 
+          {session && (
+            <View style={styles.section}>
+              <AccountRow
+                icon={<SymbolView name={{ ios: 'person.crop.circle.badge.checkmark', android: 'account_circle', web: 'account_circle' }} size={28} tintColor={palette.accent} />}
+                title={_(msg`AT Protocol`)}
+                subtitle={_(msg`AppView, scrobbling and permissions`)}
+                onPress={() => router.push('/account/at-protocol')}
+              />
+            </View>
+          )}
           {did && (
             <View style={[styles.card, styles.signOutCard, { backgroundColor: palette.surface }]}>
               <Pressable
@@ -129,4 +160,8 @@ const styles = StyleSheet.create({
   signOutCard: { marginTop: 24 },
   signOutRow: { paddingHorizontal: 16, paddingVertical: 16, minHeight: 50, justifyContent: 'center' },
   pressed: { opacity: 0.55 },
+  section: { marginTop: 24 },
+  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, minHeight: 52, gap: 12 },
+  field: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  input: { paddingHorizontal: 12, paddingVertical: 12, fontSize: 15, minHeight: 44, borderRadius: 10 },
 });

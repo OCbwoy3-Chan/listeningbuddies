@@ -5,12 +5,11 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "listeningbuddies",
+    "scheme": "place.wisp.listeningbuddies",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "stream.kralsei.listeningbuddies",
-      "scheme": "place.wisp.listeningbuddies",
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Listening Buddies connects to your Navidrome server on your local network.",
         "NSAppTransportSecurity": {
@@ -20,7 +19,6 @@
     },
     "android": {
       "package": "stream.kralsei.listeningbuddies",
-      "scheme": "stream.kralsei.listeningbuddies",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

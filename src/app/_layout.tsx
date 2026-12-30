@@ -7,9 +7,11 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { useTheme } from '@/alf';
 import { AccountProvider } from '@/auth/account-provider';
+import { AccountProfileCache } from '@/auth/profile';
 import { i18n, useSystemLanguage } from '@/i18n';
 import { ConnectionProvider } from '@/music/connection-provider';
 import { DownloadsProvider } from '@/music/downloads-provider';
+import { LibraryPinsProvider } from '@/music/library-pins';
 import { PlayerProvider } from '@/music/player-provider';
 import { QueryProvider } from '@/query/provider';
 
@@ -27,14 +29,17 @@ export default function RootLayout() {
           <ThemeProvider value={theme.navigation}>
             <StatusBar style="auto" />
             <AccountProvider>
+              <AccountProfileCache />
               <ConnectionProvider>
                 <DownloadsProvider>
                   <PlayerProvider>
-                    <Stack screenOptions={{ headerShown: false }}>
+                    <LibraryPinsProvider>
+                    <Stack screenOptions={{ headerShown: false, headerBackButtonDisplayMode: 'minimal' }}>
                       <Stack.Screen name="(tabs)" />
                       <Stack.Screen name="account" options={{ presentation: 'modal' }} />
                       <Stack.Screen name="player" options={{ presentation: 'transparentModal', animation: reducedMotion ? 'fade' : 'slide_from_bottom', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } }} />
                     </Stack>
+                  </LibraryPinsProvider>
                   </PlayerProvider>
                 </DownloadsProvider>
               </ConnectionProvider>
@@ -45,3 +50,5 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+

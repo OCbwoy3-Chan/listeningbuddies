@@ -56,7 +56,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start --dev-client --scheme stream.kralsei.listeningbuddies --tunnel expo",
+    "start": "expo start --dev-client --scheme place.wisp.listeningbuddies --tunnel expo",
     "dev": "bun run start",
     "android": "bun run start --android",
     "ios": "bun run start --ios",

@@ -30,7 +30,7 @@ function normalizeSong(value: unknown): NavidromeSong | null {
   if (!value || typeof value !== 'object' || !('id' in value) || typeof value.id !== 'string'
     || !('title' in value) || typeof value.title !== 'string') return null;
   const song: NavidromeSong = { id: value.id, title: value.title };
-  for (const field of ['artist', 'artistId', 'album', 'albumId', 'coverArt', 'suffix', 'starred'] as const) {
+  for (const field of ['artist', 'artistId', 'album', 'albumId', 'coverArt', 'suffix', 'starred', 'musicBrainzId', 'recordingMbId', 'trackMbId', 'releaseMbId'] as const) {
     if (field in value && typeof (value as Record<string, unknown>)[field] === 'string') {
       song[field] = (value as Record<string, string>)[field];
     }
@@ -41,7 +41,14 @@ function normalizeSong(value: unknown): NavidromeSong | null {
   }
   if ('artists' in value && Array.isArray(value.artists)) {
     song.artists = value.artists.filter((artist): artist is { id: string; name: string } =>
-      !!artist && typeof artist.id === 'string' && typeof artist.name === 'string');
+      !!artist && typeof artist.id === 'string' && typeof artist.name === 'string').map(artist => ({
+        id: artist.id, name: artist.name,
+        musicBrainzId: 'musicBrainzId' in artist && typeof artist.musicBrainzId === 'string' ? artist.musicBrainzId : undefined,
+      }));
+  }
+  if ('isrc' in value) {
+    if (typeof value.isrc === 'string') song.isrc = value.isrc;
+    else if (Array.isArray(value.isrc)) song.isrc = value.isrc.filter((code): code is string => typeof code === 'string');
   }
   if ('duration' in value && typeof value.duration === 'number' && Number.isFinite(value.duration)) {
     song.duration = Math.max(0, value.duration);

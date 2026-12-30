@@ -49,6 +49,8 @@ export function TrackSwipeArea({ children, style, clip = false }: Props) {
     .onEnd((event, success) => {
       const direction = swipeDirection(event.translationX, event.translationY, event.velocityX);
       if (success && direction) scheduleOnRN(skip, direction);
+    })
+    .onFinalize(() => {
       offset.set(withSpring(0, { duration: 400, dampingRatio: 0.8, overshootClamping: true, reduceMotion: ReduceMotion.System }));
     }), [enabled, offset, reducedMotion, canSkipNext, canSkipPreviousTrack, skip]);
 

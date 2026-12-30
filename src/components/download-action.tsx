@@ -11,11 +11,12 @@ export function useDownloadAction() {
   return { ...downloads, action(items: NavidromeSong[]): TrackAction {
     const status = downloads.status(items);
     return {
-      label: status === 'downloaded' ? _(msg`Remove Download`) : status === 'downloading' ? _(msg`Downloading…`) : _(msg`Download`),
+      label: status === 'downloaded' ? _(msg`Remove Download`) : status === 'downloading' ? _(msg`Cancel Download`) : _(msg`Download`),
       icon: status === 'downloaded' ? 'checkmark.circle.fill' : status === 'downloading' ? 'arrow.down.circle' : 'arrow.down.circle.fill',
-      disabled: !downloads.available || !items.length || downloads.busy,
+      disabled: !downloads.available || !items.length || (downloads.busy && status !== 'downloading'),
       onPress: () => {
-        if (status === 'downloaded') Alert.alert(_(msg`Remove Download`), _(msg`Remove the offline files from this device?`), [
+        if (status === 'downloading') downloads.cancel();
+        else if (status === 'downloaded') Alert.alert(_(msg`Remove Download`), _(msg`Remove the offline files from this device?`), [
           { text: _(msg`Cancel`), style: 'cancel' }, { text: _(msg`Remove Download`), style: 'destructive', onPress: () => downloads.remove(items) },
         ]);
         else downloads.download(items);

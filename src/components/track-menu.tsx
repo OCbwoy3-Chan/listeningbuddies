@@ -9,15 +9,15 @@ import { ChoiceSheet } from './choice-sheet';
 import { AppText } from './ui';
 
 export type TrackAction = { label: string; subtitle?: string; icon: NonNullable<ButtonProps['systemImage']>; onPress: () => void; disabled?: boolean };
-export type TrackMenuProps = { groups: TrackAction[][]; triggerText?: string; tintColor?: string; menuColorScheme?: 'light' | 'dark'; title?: string };
+export type TrackMenuProps = { groups: TrackAction[][]; triggerText?: string; tintColor?: string; menuColorScheme?: 'light' | 'dark'; title?: string; triggerIcon?: TrackAction['icon'] };
 
-export default function TrackMenu({ groups, triggerText, tintColor = '#FFFFFF', title }: TrackMenuProps) {
+export default function TrackMenu({ groups, triggerText, tintColor = '#FFFFFF', title, triggerIcon = 'ellipsis' }: TrackMenuProps) {
   const { _ } = useLingui();
   const [open, setOpen] = useState(false);
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={triggerText ?? _(msg`More options`)} onPress={() => setOpen(true)} style={triggerText ? styles.textButton : styles.button}>
+    <Pressable accessibilityRole="button" accessibilityLabel={triggerText ?? title ?? _(msg`More options`)} onPress={() => setOpen(true)} style={triggerText ? styles.textButton : styles.button}>
       {triggerText ? <AppText numberOfLines={2} style={styles.artist}>{triggerText}</AppText> :
-        <SymbolView name={{ ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' }} size={23} tintColor={tintColor} />}
+        <SymbolView name={{ ios: triggerIcon, android: triggerIcon === 'ellipsis' ? 'more_horiz' : 'sort', web: triggerIcon === 'ellipsis' ? 'more_horiz' : 'sort' }} size={23} tintColor={tintColor} />}
     </Pressable>
     <ChoiceSheet visible={open} title={title ?? _(msg`Song options`)} onClose={() => setOpen(false)} actions={groups.flat()} />
   </>;

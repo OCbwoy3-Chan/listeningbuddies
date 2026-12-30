@@ -3,7 +3,7 @@
   "client_name": "Listening Buddies",
   "client_uri": "https://listeningbuddies.wisp.place",
   "redirect_uris": ["place.wisp.listeningbuddies:/auth/callback"],
-  "scope": "atproto",
+  "scope": "atproto rpc:app.bsky.actor.getProfile?aud=* repo:fm.teal.feed.play?action=create repo:fm.teal.actor.status?action=create&action=update&action=delete",
   "token_endpoint_auth_method": "none",
   "response_types": ["code"],
   "grant_types": ["authorization_code", "refresh_token"],
