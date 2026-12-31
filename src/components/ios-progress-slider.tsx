@@ -21,40 +21,47 @@ export function IOSProgressSlider({ label, value, disabled, onChange, onPreview 
   const tracking = useSharedValue(false);
 
   useEffect(() => {
-    if (!tracking.value) fraction.value = value;
+    if (!tracking.get()) fraction.set(value);
   }, [value, fraction, tracking]);
 
   const gesture = Gesture.Pan().enabled(!disabled).minDistance(0)
     .onBegin(() => {
-      tracking.value = true;
-      start.value = fraction.value;
-      active.value = withSpring(1);
-      scheduleOnRN(onPreview, fraction.value);
+      const currentFraction = fraction.get();
+      tracking.set(true);
+      start.set(currentFraction);
+      active.set(withSpring(1));
+      scheduleOnRN(onPreview, currentFraction);
     })
     .onUpdate(event => {
-      fraction.value = Math.max(0, Math.min(1, start.value + event.translationX / width.value));
-      scheduleOnRN(onPreview, fraction.value);
+      const nextFraction = Math.max(0, Math.min(1, start.get() + event.translationX / width.get()));
+      fraction.set(nextFraction);
+      scheduleOnRN(onPreview, nextFraction);
     })
     .onEnd(() => {
-      if (fraction.value !== start.value) scheduleOnRN(onChange, fraction.value);
+      const currentFraction = fraction.get();
+      if (currentFraction !== start.get()) scheduleOnRN(onChange, currentFraction);
     })
     .onFinalize(() => {
-      tracking.value = false;
-      active.value = withSpring(0);
+      tracking.set(false);
+      active.set(withSpring(0));
       scheduleOnRN(onPreview, null);
     });
 
-  const track = useAnimatedStyle(() => ({
-    height: 6 + active.value * 7,
-    borderRadius: (6 + active.value * 7) / 2,
-    transform: [{ scaleX: 1 + active.value * 0.045 }],
-    backgroundColor: '#FFFFFF38',
-    overflow: 'hidden',
-  }));
+  const track = useAnimatedStyle(() => {
+    const activity = active.get();
+    const height = 6 + activity * 7;
+    return {
+      height,
+      borderRadius: height / 2,
+      transform: [{ scaleX: 1 + activity * 0.045 }],
+      backgroundColor: '#FFFFFF38',
+      overflow: 'hidden',
+    };
+  });
   const fill = useAnimatedStyle(() => ({
-    width: `${fraction.value * 100}%`,
+    width: `${fraction.get() * 100}%`,
     height: '100%',
-    backgroundColor: interpolateColor(active.value, [0, 1], ['#C5BED4', '#E9DDFF']),
+    backgroundColor: interpolateColor(active.get(), [0, 1], ['#C5BED4', '#E9DDFF']),
   }));
   return (
     <GestureDetector gesture={gesture}>
@@ -64,7 +71,7 @@ export function IOSProgressSlider({ label, value, disabled, onChange, onPreview 
         onAccessibilityAction={event => {
           if (!disabled) onChange(Math.max(0, Math.min(1, value + (event.nativeEvent.actionName === 'increment' ? 0.05 : -0.05))));
         }}
-        onLayout={event => { width.value = Math.max(1, event.nativeEvent.layout.width); }}
+        onLayout={event => width.set(Math.max(1, event.nativeEvent.layout.width))}
         style={[a.justify_center, { minHeight: 44, opacity: disabled ? 0.45 : 1 }]}>
         <Animated.View pointerEvents="none" style={track}><Animated.View style={fill} /></Animated.View>
       </View>
