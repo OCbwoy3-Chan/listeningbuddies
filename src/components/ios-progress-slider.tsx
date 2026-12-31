@@ -2,7 +2,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { View } from 'react-native';
-import { atoms as a } from '@/alf';
+import { atoms as a, tokens, useTheme } from '@/alf';
 import { useEffect } from 'react';
 
 type Props = {
@@ -14,6 +14,7 @@ type Props = {
 };
 
 export function IOSProgressSlider({ label, value, disabled, onChange, onPreview }: Props) {
+  const { playerMetadata, playerForeground, playerTrack } = useTheme().palette;
   const width = useSharedValue(1);
   const fraction = useSharedValue(value);
   const start = useSharedValue(value);
@@ -49,19 +50,19 @@ export function IOSProgressSlider({ label, value, disabled, onChange, onPreview 
 
   const track = useAnimatedStyle(() => {
     const activity = active.get();
-    const height = 6 + activity * 7;
+    const height = tokens.space.xs + tokens.space._2xs + activity * tokens.space.sm;
     return {
       height,
       borderRadius: height / 2,
       transform: [{ scaleX: 1 + activity * 0.045 }],
-      backgroundColor: '#FFFFFF38',
+      backgroundColor: playerTrack,
       overflow: 'hidden',
     };
   });
   const fill = useAnimatedStyle(() => ({
     width: `${fraction.get() * 100}%`,
     height: '100%',
-    backgroundColor: interpolateColor(active.get(), [0, 1], ['#C5BED4', '#E9DDFF']),
+    backgroundColor: interpolateColor(active.get(), [0, 1], [playerMetadata, playerForeground]),
   }));
   return (
     <GestureDetector gesture={gesture}>

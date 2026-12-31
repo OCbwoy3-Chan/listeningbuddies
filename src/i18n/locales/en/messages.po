@@ -449,6 +449,14 @@ msgstr "Listening Activity"
 msgid "Listening Buddies"
 msgstr "Listening Buddies"
 
+#: src/teal/screens.tsx:511
+msgid "Listening period"
+msgstr "Listening period"
+
+#: src/teal/screens.tsx:509
+msgid "Listening stats"
+msgstr "Listening stats"
+
 #: src/components/atproto-settings.tsx:226
 msgid "Listening time"
 msgstr "Listening time"
@@ -860,6 +868,10 @@ msgstr "Unfavorite"
 msgid "Unknown artist"
 msgstr "Unknown artist"
 
+#: src/app/player.tsx
+msgid "Continue Playing"
+msgstr "Continue Playing"
+
 #: src/app/player.tsx:109
 #: src/app/player.tsx:203
 msgid "Up next"
@@ -900,3 +912,7 @@ msgstr "{title}, number one listener"
 
 msgid "Your listener rank"
 msgstr "Your listener rank"
+
+#: src/app/player.tsx
+msgid "From {sourceName}"
+msgstr "From {sourceName}"

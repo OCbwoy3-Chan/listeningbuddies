@@ -1,5 +1,6 @@
 import type { MMKV } from 'react-native-mmkv';
 
+import type { RecentCollection } from './recent-collections';
 import type { NavidromeSong } from './navidrome';
 
 export type PlaybackSnapshot = {
@@ -8,8 +9,10 @@ export type PlaybackSnapshot = {
   collectionQueue?: boolean;
   sourcePlaylist?: { id: string; name: string } | null;
   recentlyPlayed: NavidromeSong[];
+  recentCollections?: RecentCollection[];
   shuffledIds: string[] | null;
   repeat: 'off' | 'all' | 'one';
+  autoplay?: boolean;
   volume: number;
   position: number;
 };
@@ -30,7 +33,7 @@ function normalizeSong(value: unknown): NavidromeSong | null {
   if (!value || typeof value !== 'object' || !('id' in value) || typeof value.id !== 'string'
     || !('title' in value) || typeof value.title !== 'string') return null;
   const song: NavidromeSong = { id: value.id, title: value.title };
-  for (const field of ['artist', 'artistId', 'album', 'albumId', 'coverArt', 'suffix', 'starred', 'musicBrainzId', 'recordingMbId', 'trackMbId', 'releaseMbId'] as const) {
+  for (const field of ['artist', 'artistId', 'album', 'albumId', 'genre', 'coverArt', 'suffix', 'starred', 'musicBrainzId', 'recordingMbId', 'trackMbId', 'releaseMbId'] as const) {
     if (field in value && typeof (value as Record<string, unknown>)[field] === 'string') {
       song[field] = (value as Record<string, string>)[field];
     }
@@ -76,7 +79,9 @@ export async function openPlaybackStorage(account: string) {
           sourcePlaylist: typeof value.sourcePlaylist?.id === 'string' && typeof value.sourcePlaylist?.name === 'string'
             ? { id: value.sourcePlaylist.id, name: value.sourcePlaylist.name } : null,
           recentlyPlayed: normalizeQueue(value.recentlyPlayed).slice(0, 20),
+          recentCollections: Array.isArray(value.recentCollections) ? value.recentCollections.filter((item: RecentCollection) => item && typeof item.id === "string" && typeof item.name === "string" && ["album", "playlist", "favorites", "song", "mix"].includes(item.kind)).slice(0, 80) : undefined,
           shuffledIds: Array.isArray(value.shuffledIds) ? value.shuffledIds.filter((id: unknown) => typeof id === 'string') : null,
+          autoplay: value.autoplay === true,
           repeat: value.repeat === 'all' || value.repeat === 'one' ? value.repeat : 'off',
           volume: Number.isFinite(value.volume) ? Math.min(1, Math.max(0, value.volume)) : 1,
           position: Number.isFinite(value.position) ? Math.max(0, value.position) : 0,

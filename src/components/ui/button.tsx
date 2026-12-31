@@ -1,6 +1,6 @@
 import { Pressable, type PressableProps, StyleSheet } from 'react-native';
 
-import { useTheme } from '@/alf';
+import { atoms as a, useTheme } from '@/alf';
 import { AppText } from './text';
 
 type AppButtonProps = Omit<PressableProps, 'children' | 'style'> & {
@@ -23,7 +23,7 @@ export function AppButton({ label, disabled, fullWidth, ...props }: AppButtonPro
         { backgroundColor: palette.selected, opacity: disabled ? 0.5 : pressed ? 0.65 : 1 },
       ]}
     >
-      <AppText variant="headline" tone="accent" style={fullWidth && styles.center}>{label}</AppText>
+      <AppText variant="headline" tone="accent" style={fullWidth && a.text_center}>{label}</AppText>
     </Pressable>
   );
 }
@@ -38,5 +38,4 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   fullWidth: { alignSelf: 'stretch' },
-  center: { textAlign: 'center' },
 });

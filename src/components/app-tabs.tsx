@@ -17,7 +17,7 @@ export default function AppTabs() {
           <PlayerAccessory />
         </NativeTabs.BottomAccessory>
       )}
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="(home)">
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
         <NativeTabs.Trigger.Label>{_(pageMessages.home)}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
@@ -45,3 +45,4 @@ function PlayerAccessory() {
   const placement = NativeTabs.BottomAccessory.usePlacement();
   return <MiniPlayer compact={placement === 'inline'} />;
 }
+

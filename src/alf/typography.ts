@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 export const typography = StyleSheet.create({
   largeTitle: { fontSize: 34, fontWeight: '700', lineHeight: 41, letterSpacing: -0.8 },
   title: { fontSize: 28, fontWeight: '700', lineHeight: 34, letterSpacing: -0.4 },
+  sectionTitle: { fontSize: 22, fontWeight: '700', lineHeight: 28 },
   headline: { fontSize: 17, fontWeight: '600', lineHeight: 22 },
   body: { fontSize: 17, fontWeight: '400', lineHeight: 22 },
   subheadline: { fontSize: 15, fontWeight: '400', lineHeight: 20 },
@@ -11,3 +12,4 @@ export const typography = StyleSheet.create({
 });
 
 export type TypographyVariant = keyof typeof typography;
+

@@ -1,6 +1,6 @@
 import ExpoModulesCore
-import MediaPlayer
 import AVFoundation
+import MediaPlayer
 import UIKit
 
 public final class SystemVolumeModule: Module {
@@ -8,6 +8,7 @@ public final class SystemVolumeModule: Module {
     Name("SystemVolume")
 
     View(SystemVolumeView.self) {
+      Events("onVolumeActivity")
       Prop("label") { (view: SystemVolumeView, label: String) in
         view.label = label
       }
@@ -21,9 +22,9 @@ public final class SystemVolumeModule: Module {
 private final class CenteredVolumeView: MPVolumeView {
   override func layoutSubviews() {
     super.layoutSubviews()
-    // MediaPlayer lays out its slider at the top of a tall touch target.
+    // Keep the system's slider in a stable, centered native layout.
     for slider in subviews.compactMap({ $0 as? UISlider }) {
-      slider.frame = bounds
+      slider.center = CGPoint(x: bounds.midX, y: bounds.midY)
     }
   }
 }
@@ -31,28 +32,36 @@ private final class CenteredVolumeView: MPVolumeView {
 // Keep MediaPlayer's real slider for system volume and accessibility while
 // tracking finger movement relative to the volume at touch-down.
 private final class RelativeVolumeControl: UIControl {
+  var onValue: ((Float) -> Void)?
+  var onTracking: ((Bool) -> Void)?
   weak var slider: UISlider?
-  var onTracking: ((Bool, CGFloat) -> Void)?
-  private var startX: CGFloat = 0
+  private var startPoint: CGPoint = .zero
   private var startValue: Float = 0
+  private var moved = false
 
   override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
     guard let slider, slider.isEnabled else { return false }
-    startX = touch.location(in: self).x
-    startValue = slider.value
-    slider.isHighlighted = true
-    onTracking?(true, 0)
+    startPoint = touch.location(in: self)
+    startValue = AVAudioSession.sharedInstance().outputVolume
+    moved = false
     return true
   }
 
   override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
     guard let slider else { return false }
-    let delta = Float((touch.location(in: self).x - startX) / max(1, bounds.width))
+    let point = touch.location(in: self)
+    let displacement = point.x - startPoint.x
+    if !moved {
+      guard abs(displacement) >= 5, abs(displacement) > abs(point.y - startPoint.y) else { return true }
+      moved = true
+      onTracking?(true)
+      slider.isHighlighted = true
+    }
+    let delta = Float(displacement / max(1, bounds.width))
     let value = min(slider.maximumValue, max(slider.minimumValue,
       startValue + delta * (slider.maximumValue - slider.minimumValue)))
-    let excess = CGFloat(startValue + delta - value)
-    onTracking?(true, excess)
     if slider.value != value {
+      onValue?(value)
       slider.setValue(value, animated: false)
       slider.sendActions(for: .valueChanged)
     }
@@ -60,15 +69,17 @@ private final class RelativeVolumeControl: UIControl {
   }
 
   override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
-    if let touch { _ = continueTracking(touch, with: event) }
+    if moved, let touch { _ = continueTracking(touch, with: event) }
+    if moved { onTracking?(false) }
+    moved = false
     slider?.isHighlighted = false
-    onTracking?(false, 0)
     super.endTracking(touch, with: event)
   }
 
   override func cancelTracking(with event: UIEvent?) {
+    if moved { onTracking?(false) }
+    moved = false
     slider?.isHighlighted = false
-    onTracking?(false, 0)
     super.cancelTracking(with: event)
   }
 }
@@ -78,19 +89,26 @@ public final class SystemVolumeView: ExpoView {
   // separate volume HUD and handles hardware buttons and route changes itself.
   private let volumeView = CenteredVolumeView(frame: .zero)
   private let relativeControl = RelativeVolumeControl(frame: .zero)
+  private let track = UIView()
+  private let fill = UIView()
+  private var fraction: CGFloat = 0
+  private var trackColor = UIColor.white.withAlphaComponent(0.8)
+  let onVolumeActivity = EventDispatcher()
   private var volumeObservation: NSKeyValueObservation?
-  private var tracking = false
-  private func animateTrack(active: Bool, excess: CGFloat = 0) {
-    let stretch = min(0.13, abs(excess) * 0.25)
-    let target = CGAffineTransform(scaleX: (active ? 1.045 : 1) + stretch, y: active ? 2.15 : 1)
-      .translatedBy(x: excess == 0 ? 0 : (excess > 0 ? 1 : -1) * stretch * bounds.width / 2, y: 0)
-    if UIAccessibility.isReduceMotionEnabled {
-      volumeView.transform = .identity
-      return
-    }
-    UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 0.78,
-      initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-      self.volumeView.transform = target
+  private var dragging = false
+
+  public override func didMoveToWindow() {
+    super.didMoveToWindow()
+    volumeObservation = nil
+    guard window != nil else { return }
+    updateFill(AVAudioSession.sharedInstance().outputVolume, animated: false)
+    volumeObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.old, .new]) { [weak self] _, change in
+      guard change.oldValue != change.newValue else { return }
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.window != nil, !self.dragging else { return }
+        self.updateFill(AVAudioSession.sharedInstance().outputVolume, animated: true)
+        self.onVolumeActivity(["phase": "change"])
+      }
     }
   }
 
@@ -103,48 +121,67 @@ public final class SystemVolumeView: ExpoView {
     let thumb = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 6)).image { _ in }
     volumeView.setVolumeThumbImage(thumb, for: .normal)
     volumeView.setVolumeThumbImage(thumb, for: .highlighted)
-    volumeView.setMaximumVolumeSliderImage(Self.track(.white.withAlphaComponent(0.22)), for: .normal)
-    volumeView.setMaximumVolumeSliderImage(Self.track(.white.withAlphaComponent(0.22)), for: .highlighted)
-    volumeView.setMinimumVolumeSliderImage(Self.track(UIColor(red: 0.765, green: 0.651, blue: 1, alpha: 1)), for: .highlighted)
+    // MediaPlayer owns volume and accessibility. Draw the track separately so
+    // hardware steps can ease visually without writing intermediate volumes.
+    for state: UIControl.State in [.normal, .highlighted, .disabled] {
+      volumeView.setMaximumVolumeSliderImage(thumb, for: state)
+      volumeView.setMinimumVolumeSliderImage(thumb, for: state)
+    }
     addSubview(volumeView)
+    track.isUserInteractionEnabled = false
+    track.clipsToBounds = true
+    track.backgroundColor = .white.withAlphaComponent(0.22)
+    fill.backgroundColor = trackColor
+    track.addSubview(fill)
+    addSubview(track)
+    relativeControl.onValue = { [weak self] value in
+      self?.updateFill(value, animated: false)
+    }
+    relativeControl.onTracking = { [weak self] active in
+      guard let self else { return }
+      self.dragging = active
+      self.fill.backgroundColor = active ? .white : self.trackColor
+      if active {
+        self.updateFill(AVAudioSession.sharedInstance().outputVolume, animated: false)
+      }
+      self.onVolumeActivity(["phase": active ? "begin" : "end"])
+    }
     relativeControl.isAccessibilityElement = false
     addSubview(relativeControl)
-    relativeControl.onTracking = { [weak self] active, excess in
-      guard let self else { return }
-      self.tracking = active
-      self.animateTrack(active: active, excess: excess)
-    }
-    volumeObservation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.old, .new]) { [weak self] _, change in
-      guard let old = change.oldValue, let new = change.newValue, old != new,
-        new == 0 || new == 1 else { return }
-      DispatchQueue.main.async {
-        guard let self, !self.tracking, self.window != nil else { return }
-        self.animateTrack(active: false, excess: new == 0 ? -0.3 : 0.3)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
-          guard let self, !self.tracking else { return }
-          self.animateTrack(active: false)
-        }
-      }
-    }
   }
 
   func setTrackColor(_ color: UIColor) {
-    volumeView.setMinimumVolumeSliderImage(Self.track(color), for: .normal)
+    trackColor = color
+    if !dragging { fill.backgroundColor = color }
   }
 
-  private static func track(_ color: UIColor) -> UIImage {
-    let size = CGSize(width: 7, height: 6)
-    let image = UIGraphicsImageRenderer(size: size).image { _ in
-      color.setFill()
-      UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3).fill()
+  private func updateFill(_ value: Float, animated: Bool) {
+    let next = CGFloat(min(1, max(0, value)))
+    if animated && next == fraction { return }
+    fraction = next
+    let target = CGRect(x: 0, y: 0, width: track.bounds.width * fraction, height: track.bounds.height)
+    guard animated, !UIAccessibility.isReduceMotionEnabled, track.bounds.width > 0 else {
+      fill.layer.removeAllAnimations()
+      fill.frame = target
+      return
     }
-    return image.resizableImage(withCapInsets: UIEdgeInsets(top: 0, left: 3, bottom: 0, right: 3))
+    UIView.animate(withDuration: 0.18, delay: 0,
+                   options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction]) {
+      self.fill.frame = target
+    }
   }
 
   public override func layoutSubviews() {
     super.layoutSubviews()
-    volumeView.bounds = bounds
+    // The full 44-point host remains the touch target. Avoid resizing or
+    // transforming MediaPlayer during volume and audio route updates.
+    volumeView.bounds = CGRect(origin: .zero, size: CGSize(width: bounds.width, height: 24))
     volumeView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    let trackHeight: CGFloat = 6
+    let resized = track.bounds.width != bounds.width
+    track.frame = CGRect(x: 0, y: bounds.midY - trackHeight / 2, width: bounds.width, height: trackHeight)
+    track.layer.cornerRadius = trackHeight / 2
+    if resized { updateFill(Float(fraction), animated: false) }
     relativeControl.frame = bounds
     relativeControl.slider = volumeView.subviews.compactMap { $0 as? UISlider }.first
     updateAccessibility()

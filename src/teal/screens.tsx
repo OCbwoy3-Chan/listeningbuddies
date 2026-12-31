@@ -1,4 +1,5 @@
 import { TabScroll } from '@/components/tab-scroll';
+import { Host, Picker } from '@expo/ui';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -6,15 +7,19 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState, type PropsWithChildren } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { atoms as a, useTheme } from '@/alf';
+import { atoms as a, tokens, useTheme } from '@/alf';
 import { useAccount } from '@/auth/account-provider';
 import { useActorProfile } from '@/auth/profile';
 import { ArtworkAmbientBackground } from '@/components/player-ambient-background';
+import { CollectionPlayControls } from '@/components/collection-play-controls';
+import { useDownloadAction } from '@/components/download-action';
+import { DownloadProgress } from '@/components/download-progress';
 import { MusicScreenHeader } from '@/components/music-screen';
 import { AppButton, AppText } from '@/components/ui';
+import { GlassIconButton } from '@/components/ui/glass-icon-button';
 import { pageMessages } from '@/i18n/messages';
 import { useConnection } from '@/music/connection-provider';
 import { usePlayer } from '@/music/player-provider';
@@ -359,13 +364,13 @@ function CommunityContent() {
   );
 }
 
-function DetailScroll({ children, artworkUri }: PropsWithChildren<{ artworkUri?: string }>) {
+function DetailScroll({ children, artworkUri, contentContainerStyle }: PropsWithChildren<{ artworkUri?: string; contentContainerStyle?: ScrollViewProps['contentContainerStyle'] }>) {
   const theme = useTheme();
   const dark = useColorScheme() === 'dark';
   return (
     <View style={[a.flex_1, theme.atoms.bg]}>
       <ArtworkAmbientBackground uri={artworkUri} dark={dark} />
-      <TabScroll><ScrollView style={a.flex_1} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.screenContent}>{children}</ScrollView></TabScroll>
+      <TabScroll><ScrollView style={a.flex_1} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.screenContent, contentContainerStyle]}>{children}</ScrollView></TabScroll>
     </View>
   );
 }
@@ -409,13 +414,26 @@ function ProfileContent({ did }: { did: string }) {
   );
 }
 
-function Stats({ plays, totalPlays, listeners }: { plays: number; totalPlays: number; listeners?: number }) {
+function Stats({ plays, totalPlays, listeners, centered = false }: { plays: number; totalPlays: number; listeners?: number; centered?: boolean }) {
   const { _ } = useLingui();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = centered && width / fontScale < 280;
+  const column = centered ? [stacked ? a.w_full : styles.flex, a.items_center, a.gap_2xs] : styles.flex;
+  const textStyle = centered ? [a.w_full, a.text_center] : undefined;
   return (
-    <View style={styles.stats}>
-      <View style={styles.flex}><AppText variant="title">{plays.toLocaleString()}</AppText><AppText tone="secondary" variant="caption">{_(msg`Plays`)}</AppText></View>
-      <View style={styles.flex}><AppText variant="title">{totalPlays.toLocaleString()}</AppText><AppText tone="secondary" variant="caption">{_(msg`All-time plays`)}</AppText></View>
-      {listeners !== undefined && <View style={styles.flex}><AppText variant="title">{listeners.toLocaleString()}</AppText><AppText tone="secondary" variant="caption">{_(msg`Listeners`)}</AppText></View>}
+    <View style={centered ? [stacked ? a.flex_col : a.flex_row, stacked ? a.gap_lg : a.gap_sm, a.px_xl, a.py_md] : styles.stats}>
+      <View style={column}>
+        <AppText variant="title" style={textStyle}>{plays.toLocaleString()}</AppText>
+        <AppText tone="secondary" variant="caption" style={textStyle}>{_(msg`Plays`)}</AppText>
+      </View>
+      <View style={column}>
+        <AppText variant="title" style={textStyle}>{totalPlays.toLocaleString()}</AppText>
+        <AppText tone="secondary" variant="caption" style={textStyle}>{_(msg`All-time plays`)}</AppText>
+      </View>
+      {listeners !== undefined && <View style={column}>
+        <AppText variant="title" style={textStyle}>{listeners.toLocaleString()}</AppText>
+        <AppText tone="secondary" variant="caption" style={textStyle}>{_(msg`Listeners`)}</AppText>
+      </View>}
     </View>
   );
 }
@@ -432,9 +450,11 @@ export function SongScreen() {
 
 function SongContent({ trackName, artist, releaseMbId, releaseName, artistCredits, playedDuration }: { trackName: string; artist: string; releaseMbId?: string; releaseName?: string; artistCredits?: string[]; playedDuration?: number }) {
   const { _ } = useLingui();
+  const theme = useTheme();
   const { session, tealAppViewUrl } = useAccount();
   const { connection } = useConnection();
   const player = usePlayer();
+  const downloads = useDownloadAction();
   const dimensions = useWindowDimensions();
   const [period, setPeriod] = useState<ChartPeriod>('all');
   const local = useLocalSong(trackName, artist, releaseName, artistCredits);
@@ -449,7 +469,7 @@ function SongContent({ trackName, artist, releaseMbId, releaseName, artistCredit
   const remoteMetadata = useTealSongMetadata(primaryArtist, trackName, releaseName, !metadata.album || !metadata.duration || !metadata.artistCredits.length || (!metadata.coverArt && !releaseMbId));
   const options = metadata.candidates;
   const match = metadata.selected;
-  const size = Math.min(300, dimensions.width * 0.7);
+  const size = Math.min(320, Math.max(100, dimensions.width * 0.73));
   const title = metadata.title || stats.data?.trackName || trackName;
   const displayArtist = metadata.artist || stats.data?.artist || artist;
   const hasStructuredLocalCredits = options.some(song => !!song.artists?.length);
@@ -459,35 +479,54 @@ function SongContent({ trackName, artist, releaseMbId, releaseName, artistCredit
   const album = metadata.album || releaseName || remoteMetadata.data?.releaseName || stats.data?.releaseName;
   const coverMbId = metadata.releaseMbId || releaseMbId || remoteMetadata.data?.releaseMbId || remoteMetadata.data?.coverMbId || stats.data?.releaseMbId;
   const duration = metadata.duration ?? playedDuration ?? remoteMetadata.data?.duration;
+  const durationLabel = duration && Number.isFinite(duration) && duration > 0 ? `${Math.floor(duration / 60)}:${String(Math.floor(duration % 60)).padStart(2, '0')}` : undefined;
   const [artworkUri, setArtworkUri] = useState<string>();
+  const downloadItems = match ? [match] : [];
+  const downloadAction = downloads.action(downloadItems);
+  const downloadStatus = downloads.status(downloadItems);
   return (
-    <DetailScroll artworkUri={artworkUri}>
-      <View style={styles.profileHeader}>
-        <TealArtwork onArtworkChange={setArtworkUri} coverArt={metadata.coverArt} releaseMbId={coverMbId} artist={primaryArtist} track={trackName} release={album} size={size} radius={12} />
-        <AppText accessibilityRole="header" variant="title" style={styles.description}>{title}</AppText>
-        {!!individualArtists.length && <View style={styles.artistCredits}>
-          {individualArtists.map(credit => <Pressable key={credit.id || credit.name} accessibilityRole="button" onPress={() => router.push(artistHref(credit.name, credit.id))} style={styles.artistLink}>
-            <AppText tone="accent" variant="headline">{credit.name}</AppText>
-          </Pressable>)}
-        </View>}
-        {!!album && <Pressable accessibilityRole="button" onPress={() => router.push(releaseHref({ releaseName: album, artist: primaryArtist, releaseMbId: coverMbId, plays: 0 }, match?.albumId))} style={styles.artistLink}>
-          <AppText tone="secondary" variant="subheadline">{album}</AppText>
-        </Pressable>}
-        {!!duration && Number.isFinite(duration) && duration > 0 && <AppText tone="secondary" variant="caption">{Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}</AppText>}
-        {match ? <AppButton disabled={!player.available || player.busy} label={_(msg`Play`)} onPress={() => player.playCollection([match], match.id)} /> : connection ? (
-          local.query.isPending ? <ActivityIndicator /> : local.query.isError ? <AppButton label={_(msg`Retry Library Lookup`)} onPress={() => void local.query.refetch()} /> : options.length > 1 ? (
-            <View style={styles.options}>
+    <DetailScroll artworkUri={artworkUri} contentContainerStyle={[a.w_full, a.self_center, { maxWidth: 720 }, Platform.OS === 'web' && { paddingBottom: styles.screenContent.paddingBottom + tokens.space.xl }]}>
+      <View style={[a.items_center, a.px_20, a.pt_2xl, a.pb_lg, a.gap_sm]}>
+        <TealArtwork onArtworkChange={setArtworkUri} coverArt={metadata.coverArt} releaseMbId={coverMbId} artist={primaryArtist} track={trackName} release={album} size={size} radius={tokens.borderRadius.lg} />
+        <View style={[a.w_full, a.items_center]}>
+          <AppText accessibilityRole="header" variant="title" style={a.text_center}>{title}</AppText>
+          {!!individualArtists.length && <View style={[a.w_full, a.flex_row, a.flex_wrap, a.justify_center, a.gap_md]}>
+            {individualArtists.map(credit => <Pressable key={credit.id || credit.name} accessibilityRole="link" onPress={() => router.push(artistHref(credit.name, credit.id))} style={({ pressed }) => [a.justify_center, a.px_xs, a.max_w_full, { minHeight: 44, minWidth: 44, opacity: pressed ? 0.65 : 1 }]}>
+              <AppText variant="headline" style={a.text_center}>{credit.name}</AppText>
+            </Pressable>)}
+          </View>}
+          {!!(album || durationLabel) && <View style={[a.flex_row, a.flex_wrap, a.items_center, a.justify_center, a.gap_xs, a.w_full]}>
+            {!!album && <Pressable accessibilityRole="link" onPress={() => router.push(releaseHref({ releaseName: album, artist: primaryArtist, releaseMbId: coverMbId, plays: 0 }, match?.albumId))} style={({ pressed }) => [a.justify_center, a.flex_shrink, a.max_w_full, { minHeight: 44, minWidth: 44, opacity: pressed ? 0.65 : 1 }]}>
+              <AppText tone="secondary" variant="subheadline" style={a.text_center}>{album}</AppText>
+            </Pressable>}
+            {!!(album && durationLabel) && <AppText tone="secondary" variant="subheadline" accessible={false}>·</AppText>}
+            {!!durationLabel && <AppText tone="secondary" variant="subheadline">{durationLabel}</AppText>}
+          </View>}
+        </View>
+        {match ? <CollectionPlayControls disabled={!player.available || player.busy} onPlay={() => player.playCollection([match], match.id)} trailing={downloads.available && <GlassIconButton size={48} accessibilityLabel={downloadAction.label} disabled={downloadAction.disabled} onPress={downloadAction.onPress}>
+          {downloadStatus === 'downloading' ? <DownloadProgress progress={downloads.progress(downloadItems)} color={theme.palette.accent} trackColor={theme.palette.separator} /> : <SymbolView name={downloadStatus === 'downloaded' ? { ios: 'checkmark', android: 'download_done', web: 'download_done' } : { ios: 'arrow.down', android: 'download', web: 'download' }} size={25} tintColor={theme.palette.text} />}
+        </GlassIconButton>} /> : connection ? (
+          local.query.isPending ? <ActivityIndicator color={theme.palette.accent} /> : local.query.isError ? <AppButton fullWidth label={_(msg`Retry Library Lookup`)} onPress={() => void local.query.refetch()} /> : options.length > 1 ? (
+            <View style={[a.w_full, a.items_center, a.gap_sm]}>
               <AppText tone="secondary">{_(msg`Choose a version from your library`)}</AppText>
-              {options.map(song => <AppButton key={song.id} label={song.album || song.title} disabled={!player.available || player.busy} onPress={() => player.playCollection([song], song.id)} />)}
+              {options.map(song => <CollectionPlayControls key={song.id} label={song.album || song.title} disabled={!player.available || player.busy} onPlay={() => player.playCollection([song], song.id)} />)}
             </View>
           ) : <AppText tone="secondary">{_(msg`Unavailable in your library`)}</AppText>
         ) : <AppText tone="secondary">{_(msg`Connect Navidrome to play this song.`)}</AppText>}
+        {!!match && <View style={[a.w_full, { height: StyleSheet.hairlineWidth, backgroundColor: theme.palette.separator }]} />}
       </View>
       {!!queryArtist && <>
-        <Filter period={period} setPeriod={setPeriod} />
+        <View style={[a.flex_row, a.items_center, a.gap_sm, a.justify_between, a.mx_xl, a.mt_xl]}>
+          <AppText accessibilityRole="header" variant="title" style={a.flex_shrink}>{_(msg`Listening stats`)}</AppText>
+          <Host fitContents ignoreSafeArea="all" seedColor={theme.palette.accent} colorScheme={theme.scheme} style={{ maxWidth: '45%', minHeight: 44 }}>
+            <Picker selectedValue={period} onValueChange={setPeriod} accessibilityLabel={_(msg`Listening period`)}>
+              {periods.map(item => <Picker.Item key={item.value} label={_(item.label)} value={item.value} />)}
+            </Picker>
+          </Host>
+        </View>
         <State loading={stats.isPending} error={stats.isError} retry={() => void stats.refetch()} />
         {stats.data && <>
-          <Stats plays={stats.data.plays} totalPlays={stats.data.totalPlays} listeners={stats.data.listenerCount} />
+          <Stats plays={stats.data.plays} totalPlays={stats.data.totalPlays} listeners={stats.data.listenerCount} centered />
           <Heading>{_(msg`Top Listeners`)}</Heading>
           <State empty={stats.data.listeners.length === 0} />
           {stats.data.listeners.map((listener, index) => <ListenerRow key={listener.did} listener={listener} index={index} />)}
@@ -611,10 +650,7 @@ const styles = StyleSheet.create({
   listenerLink: { flexDirection: 'row', minHeight: 44, marginLeft: 58, alignItems: 'center', gap: 8 },
   profileHeader: { alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingVertical: 24 },
   description: { textAlign: 'center' },
-  artistLink: { minHeight: 44, justifyContent: 'center' },
-  artistCredits: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 16 },
   catalogRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   communityRankings: { marginHorizontal: -20, marginTop: 16 },
   stats: { flexDirection: 'row', paddingHorizontal: 20, gap: 12, paddingVertical: 20 },
-  options: { alignItems: 'center', gap: 8 },
 });

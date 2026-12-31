@@ -40,7 +40,7 @@ export function usePinActions(item: PinItem) {
       const latest = active.current.player;
       if (!latest.available || latest.busy) return;
       if (action === 'next') latest.enqueueCollection(songs, 'next');
-      else latest.playCollection(songs, undefined, action === 'shuffle', item.kind === 'playlist' ? { id: item.id, name: item.name } : undefined);
+      else latest.playCollection(songs, undefined, action === 'shuffle', item.kind === 'playlist' ? { id: item.id, name: item.name } : item.kind === 'favorites' ? { id: 'home:saved-favorites', name: item.name } : undefined);
     } catch { Alert.alert('Could not load music', 'Check your connection and try again.'); }
     finally { setBusy(false); }
   }

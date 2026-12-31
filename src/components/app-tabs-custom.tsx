@@ -74,3 +74,4 @@ function TabButton({ label, icon, isFocused, ...props }: TabButtonProps) {
     </Pressable>
   );
 }
+

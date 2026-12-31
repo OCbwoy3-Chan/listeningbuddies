@@ -57,7 +57,15 @@ export function useTrackActions(song: NavidromeSong | null) {
   }
   const destinations: TrackAction[] = [
     ...(player.sourcePlaylist ? [{ label: _(msg`Go to Playlist`), subtitle: player.sourcePlaylist.name, icon: 'music.note.list' as const,
-      onPress: () => navigate('playlist', player.sourcePlaylist!.id, player.sourcePlaylist!.name) }] : []),
+      onPress: () => {
+        const source = player.sourcePlaylist!;
+        if (!source.id.startsWith('home:')) return navigate('playlist', source.id, source.name);
+        const destination = source.id === 'home:saved-favorites'
+          ? collectionHref('favorites', 'favorites', source.name)
+          : { pathname: '/(tabs)/(home)/mix', params: { id: source.id.slice(5) } } as Href;
+        if (router.canDismiss()) router.dismissTo(destination, { withAnchor: true });
+        else router.push(destination);
+      } }] : []),
     ...(album ? [{ label: _(msg`Go to Album`), subtitle: album.name, icon: 'square.stack' as const, onPress: () => navigate('album', album.id, album.name) }] : []),
     ...(artistChoices.length ? [{
       label: _(msg`Go to Artist`), subtitle: artistText, icon: 'mic' as const,

@@ -1,11 +1,13 @@
 import type { PropsWithChildren } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import Animated, { ReduceMotion, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated, { ReduceMotion, useAnimatedStyle, withSpring, withTiming } from 'react-native-reanimated';
+
+import { tokens, atoms as a } from '@/alf';
 
 import { SongArtwork } from './song-artwork';
 
 export function PlayerArtwork({ coverArt, size, playing }: { coverArt?: string; size: number; playing: boolean }) {
-  const artwork = <SongArtwork coverArt={coverArt} size={size} radius={12} animated />;
+  const artwork = <SongArtwork coverArt={coverArt} size={size} radius={Platform.OS === 'ios' ? tokens.borderRadius.lg : 12} animated />;
   if (Platform.OS === 'web') {
     return (
       <View nativeID="player-artwork" style={[styles.frame, { transform: [{ scale: playing ? 1 : 0.74 }] }]}>
@@ -17,11 +19,14 @@ export function PlayerArtwork({ coverArt, size, playing }: { coverArt?: string; 
 }
 
 function NativeArtworkMotion({ playing, children }: PropsWithChildren<{ playing: boolean }>) {
+  const ios = Platform.OS === 'ios';
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withTiming(playing ? 1 : 0.74, { duration: 320, reduceMotion: ReduceMotion.System }) }],
-  }), [playing]);
+    transform: [{ scale: ios
+      ? withSpring(playing ? 1 : 0.82, { dampingRatio: 0.85, duration: 420, reduceMotion: ReduceMotion.System })
+      : withTiming(playing ? 1 : 0.74, { duration: 320, reduceMotion: ReduceMotion.System }) }],
+  }), [playing, ios]);
 
-  return <Animated.View style={[styles.frame, animatedStyle]}>{children}</Animated.View>;
+  return <Animated.View style={[styles.frame, Platform.OS === 'ios' && a.rounded_lg, animatedStyle]}>{children}</Animated.View>;
 }
 
 const styles = StyleSheet.create({

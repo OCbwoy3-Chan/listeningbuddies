@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, ReduceMotion, Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { getAmbientColors, neutralAmbient, neutralLightAmbient, type AmbientColors } from '@/music/artwork-colors';
 import { useConnection } from '@/music/connection-provider';
@@ -27,14 +27,14 @@ function AmbientGradient({ colors }: { colors: AmbientColors }) {
 export function PlayerAmbientBackground({ coverArt, fallbackUri }: { coverArt?: string; fallbackUri?: string }) {
   const { connection } = useConnection();
   const uri = connection && coverArt ? getArtworkUrl(connection, coverArt, 100) : fallbackUri;
-  return <ArtworkAmbientBackground uri={uri} dark />;
+  return <ArtworkAmbientBackground uri={uri} dark motion={Platform.OS === 'ios'} />;
 }
 
-export function ArtworkAmbientBackground({ uri, dark }: { uri?: string; dark: boolean }) {
-  return <AmbientLayer key={dark ? 'dark' : 'light'} uri={uri} dark={dark} />;
+export function ArtworkAmbientBackground({ uri, dark, motion = false }: { uri?: string; dark: boolean; motion?: boolean }) {
+  return <AmbientLayer key={dark ? 'dark' : 'light'} uri={uri} dark={dark} motion={motion} />;
 }
 
-function AmbientLayer({ uri, dark }: { uri?: string; dark: boolean }) {
+function AmbientLayer({ uri, dark, motion = false }: { uri?: string; dark: boolean; motion?: boolean }) {
   const neutral = dark ? neutralAmbient : neutralLightAmbient;
   const [failedUri, setFailedUri] = useState<string>();
   const [palette, setPalette] = useState<{ current: AmbientColors; previous: AmbientColors }>({
@@ -52,6 +52,18 @@ function AmbientLayer({ uri, dark }: { uri?: string; dark: boolean }) {
   }, [uri, dark, neutral]);
 
   const key = palette.current.join('|');
+  const phase = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
+  const animate = motion && !reducedMotion;
+  useEffect(() => {
+    if (animate) {
+      phase.set(withRepeat(withTiming(1, { duration: 14000, easing: Easing.inOut(Easing.sin) }), -1, true));
+    }
+    return () => { cancelAnimation(phase); phase.set(0); };
+  }, [animate, phase]);
+  const movingStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: animate ? 1.18 : 1 }, { translateX: animate ? phase.get() * 32 - 16 : 0 }, { translateY: animate ? 12 - phase.get() * 24 : 0 }],
+  }));
   const gradient = <AmbientGradient colors={palette.current} />;
 
   return (
@@ -61,7 +73,7 @@ function AmbientLayer({ uri, dark }: { uri?: string; dark: boolean }) {
         <View key={key} nativeID="player-ambient-layer" style={StyleSheet.absoluteFill}>{gradient}</View>
       ) : (
         <Animated.View key={key} style={StyleSheet.absoluteFill} entering={fadeIn} exiting={fadeOut}>
-          {gradient}
+          <Animated.View style={[StyleSheet.absoluteFill, movingStyle]}>{gradient}</Animated.View>
         </Animated.View>
       )}
       {uri && failedUri === uri && (

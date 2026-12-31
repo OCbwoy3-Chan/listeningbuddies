@@ -21,6 +21,7 @@ export type NavidromeSong = {
   track?: number;
   discNumber?: number;
   year?: number;
+  genre?: string;
   playCount?: number;
   coverArt?: string;
   duration?: number;
@@ -50,6 +51,7 @@ type SubsonicResponse = {
   album?: NavidromeAlbum;
   artist?: NavidromeArtist;
   starred2?: { song?: NavidromeSong[] };
+  similarSongs2?: { song?: NavidromeSong[] };
   topSongs?: { song?: NavidromeSong[] };
   playlists?: { playlist?: NavidromePlaylist[] };
   playlist?: NavidromePlaylist;
@@ -224,5 +226,10 @@ export async function getArtists(connection: NavidromeConnection, signal?: Abort
 
 export async function getGenres(connection: NavidromeConnection, signal?: AbortSignal) {
   return (await request(connection, 'getGenres', {}, signal)).genres?.genre ?? [];
+}
+
+
+export async function getSimilarSongs(connection: NavidromeConnection, id: string, signal?: AbortSignal) {
+  return (await request(connection, 'getSimilarSongs2', { id, count: '40' }, signal)).similarSongs2?.song ?? [];
 }
 

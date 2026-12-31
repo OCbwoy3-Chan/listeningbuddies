@@ -20,6 +20,22 @@ const brandPalette = {
   primary_975: '#190C2D',
 };
 
+// The artwork-backed player uses high-contrast controls in either app appearance.
+const playerPalette = {
+  playerBackground: '#18181C',
+  playerForeground: '#FFFFFF',
+  playerSecondary: '#BCBAC5',
+  playerAccent: brandPalette.primary_400,
+  playerSelected: '#FFFFFFD4',
+  playerSelectedIcon: '#49464B',
+  playerFooterSelected: '#FFFFFFAD',
+  playerHandle: '#FFFFFF52',
+  playerMetadata: '#FFFFFFCC',
+  playerControl: '#FFFFFF24',
+  playerTrack: '#FFFFFF38',
+  playerSeparator: '#FFFFFF20',
+};
+
 const appPalettes = {
   light: {
     background: '#FFFFFF',
@@ -51,6 +67,7 @@ function createTheme(name: keyof typeof appPalettes) {
     contrast_0: appPalette.background,
     contrast_1000: appPalette.text,
     ...appPalette,
+    ...playerPalette,
   };
   const theme = createAlfTheme({
     scheme: name,

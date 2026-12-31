@@ -13,6 +13,7 @@ import { atoms as a, tokens, useTheme } from '@/alf';
 import { useAccount } from '@/auth/account-provider';
 import { DownloadProgress } from '@/components/download-progress';
 import { useDownloadAction } from '@/components/download-action';
+import { CollectionPlayControls } from '@/components/collection-play-controls';
 import { useTealShare } from '@/components/teal-share';
 import { ChoiceSheet } from '@/components/choice-sheet';
 import { ArtworkAmbientBackground } from '@/components/player-ambient-background';
@@ -131,7 +132,7 @@ export default function CollectionScreen() {
   const favoritesArtSize = Math.min(dimensions.width, 520);
   const collectionSurface = isFavorites ? theme.palette.surface : theme.palette.background;
   const canSort = isAlbum || isArtist || isPlaylist || isFavorites || isDownloads;
-  const play = (songId?: string, shuffle = false) => player.playCollection(songs, songId, shuffle, isPlaylist && id ? { id, name: title } : undefined);
+  const play = (songId?: string, shuffle = false) => player.playCollection(songs, songId, shuffle, isPlaylist && id ? { id, name: title } : isFavorites ? { id: "home:saved-favorites", name: title } : undefined);
 
   const playlists = useQuery({ queryKey: ['navidrome', connection?.salt, 'playlists'], queryFn: ({ signal }) => getPlaylists(connection!, signal), enabled: !!connection && !!playlistSongs, retry: false });
   const editablePlaylists = playlists.data?.filter((item) => !item.owner || item.owner === connection?.username) ?? [];
@@ -248,18 +249,13 @@ export default function CollectionScreen() {
           {isDownloads ? (songs.length ? null : <AppText tone="secondary">{_(msg`No downloaded songs`)}</AppText>) : isArtist && artistName ? null : isAlbum && remoteArtist && name && !id ? null : !connection || (!id && !isFavorites) || (!isAlbum && !isArtist && !isPlaylist && !isFavorites && !isSong) ? <AppText tone="secondary">{_(msg`Collection unavailable`)}</AppText>
             : result.isPending ? <ActivityIndicator color={theme.palette.accent} />
             : result.isError ? <><AppText tone="secondary">{_(msg`Could not load collection`)}</AppText><AppButton label={_(msg`Try again`)} onPress={() => void result.refetch()} /></> : null}
-          {(songs.length > 0 || downloadSongs.length > 0) && <View style={[a.flex_row, a.items_center, a.justify_center, a.gap_md, a.w_full, a.mt_md, a.mb_md, styles.actions]}>
+          {(songs.length > 0 || downloadSongs.length > 0) && <CollectionPlayControls disabled={disabled || !songs.length} onPlay={() => play()} leading={
             <GlassIconButton size={48} accessibilityLabel={_(msg`Shuffle`)} disabled={disabled || !songs.length} onPress={() => play(undefined, true)}>
               <SymbolView name={{ ios: 'shuffle', android: 'shuffle', web: 'shuffle' }} size={25} tintColor={theme.palette.text} />
             </GlassIconButton>
-            <Pressable accessibilityRole="button" accessibilityLabel={_(msg`Play`)} accessibilityState={{ disabled: disabled || !songs.length }} disabled={disabled || !songs.length} onPress={() => play()} style={({ pressed }) => [a.flex_1, a.flex_row, a.items_center, a.justify_center, a.gap_sm, a.rounded_full, styles.play, { backgroundColor: theme.palette.text, opacity: disabled || !songs.length ? 0.5 : pressed ? 0.75 : 1 }]}>
-              <SymbolView name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }} size={20} tintColor={theme.palette.background} />
-              <AppText variant="headline" style={{ color: theme.palette.background }}>{_(msg`Play`)}</AppText>
-            </Pressable>
-            {downloads.available && !isDownloads && <GlassIconButton size={48} accessibilityLabel={downloadAction.label} disabled={downloadAction.disabled} onPress={downloadAction.onPress}>
+          } trailing={downloads.available && !isDownloads && <GlassIconButton size={48} accessibilityLabel={downloadAction.label} disabled={downloadAction.disabled} onPress={downloadAction.onPress}>
               {downloads.status(downloadSongs) === 'downloading' ? <DownloadProgress progress={downloads.progress(downloadSongs)} color={theme.palette.accent} trackColor={theme.palette.separator} /> : <SymbolView name={downloads.status(downloadSongs) === 'downloaded' ? { ios: 'checkmark', android: 'download_done', web: 'download_done' } : { ios: 'arrow.down', android: 'download', web: 'download' }} size={25} tintColor={theme.palette.text} />}
-            </GlassIconButton>}
-          </View>}
+            </GlassIconButton>} />}
           {isArtist && !!rankingArtist && <ArtistOverviewStats stats={catalog} listenerRank={listenerRank} />}
           {isArtist && <View style={a.w_full}><AppText variant="title" accessibilityRole="header">{topSongsSelected ? _(msg`Top Songs`) : _(msg`Songs`)}</AppText></View>}
           {!!songs.length && <View style={[a.w_full, { height: StyleSheet.hairlineWidth, backgroundColor: theme.palette.separator }]} />}
@@ -293,8 +289,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   center: { textAlign: 'center' },
   credit: { justifyContent: 'center', minHeight: 44 },
-  actions: { maxWidth: 320 },
-  play: { minHeight: 48 },
   toolbar: { flexDirection: 'row', alignItems: 'center' },
   songContent: { minHeight: 58, paddingVertical: tokens.space.xs },
   favoriteIndicator: { width: tokens.space.md },

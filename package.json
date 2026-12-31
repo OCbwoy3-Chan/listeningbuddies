@@ -1,6 +1,7 @@
 {
   "name": "listeningbuddies",
   "version": "1.0.0",
+  "license": "MIT",
   "main": "expo-router/entry",
   "dependencies": {
     "@atproto/oauth-client-expo": "^0.3.1",

@@ -1,3 +1,4 @@
+import { useTheme } from '@/alf';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Button, Host, Image, Menu, Section, Text } from '@expo/ui/swift-ui';
@@ -6,11 +7,12 @@ import type { TrackMenuProps } from './track-menu';
 
 export default function TrackMenu({ groups, triggerText, tintColor = '#FFFFFF', menuColorScheme = 'dark', title, triggerIcon = 'ellipsis' }: TrackMenuProps) {
   const { _ } = useLingui();
+  const { palette } = useTheme();
   const label = triggerText ?? title ?? _(msg`More options`);
   return (
     // The surrounding React Native screen handles safe areas, including while rows scroll.
     <Host ignoreSafeArea="all" style={triggerText ? { width: '100%', minHeight: 44 } : { width: 44, height: 44 }} matchContents={triggerText ? { vertical: true } : false} alignment={triggerText ? 'leading' : 'center'} colorScheme={menuColorScheme}>
-      <Menu label={triggerText ? <Text modifiers={[font({ textStyle: 'title3' }), foregroundStyle('#D5C7EE'), lineLimit(2), frame({ minHeight: 44, alignment: 'leading' })]}>{triggerText}</Text> :
+      <Menu label={triggerText ? <Text modifiers={[font({ textStyle: 'title3' }), foregroundStyle(palette.playerForeground), lineLimit(2), frame({ minHeight: 44, alignment: 'topLeading' })]}>{triggerText}</Text> :
         <Image systemName={triggerIcon} size={23} color={tintColor} modifiers={[frame({ width: 44, height: 44 }), accessibilityLabel(label)]} />}
         modifiers={[accessibilityLabel(label), menuStyle('button'), buttonStyle('plain'), menuIndicator('hidden'), menuOrder('fixed')]}>
         {groups.filter((group) => group.length).map((group, index) => (

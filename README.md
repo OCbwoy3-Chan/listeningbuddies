@@ -1,3 +1,3 @@
-# listeningbuddies
+# Listening Buddies
 
-stupid ios-only app
+Apple music lookalike Navidrome client + teal.fm and atproto integration
