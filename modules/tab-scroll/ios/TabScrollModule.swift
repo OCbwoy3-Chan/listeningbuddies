@@ -8,7 +8,7 @@ public final class TabScrollModule: Module {
 
     View(TabScrollView.self) {
       Prop("focused") { (view: TabScrollView, focused: Bool) in
-        view.focused = focused
+        view.tabFocused = focused
       }
     }
   }
@@ -16,11 +16,11 @@ public final class TabScrollModule: Module {
 
 final class TabScrollView: ExpoView {
   private weak var registeredScroll: UIScrollView?
-  var focused = false {
+  var tabFocused = false {
     didSet {
-      guard focused != oldValue else { return }
+      guard tabFocused != oldValue else { return }
       registeredScroll = nil
-      if focused { setNeedsLayout() }
+      if tabFocused { setNeedsLayout() }
     }
   }
 
@@ -43,7 +43,7 @@ final class TabScrollView: ExpoView {
   }
 
   private func registerIfNeeded() {
-    guard #available(iOS 26.0, *), focused, window != nil,
+    guard #available(iOS 26.0, *), tabFocused, window != nil,
           let scroll = findScrollView(in: self), scroll !== registeredScroll,
           let owner = owningController(), let tabs = owner.tabBarController,
           let selected = tabs.selectedViewController,
@@ -54,7 +54,7 @@ final class TabScrollView: ExpoView {
 
     // UIKit can restore the outgoing page's scroll view during a push or pop.
     owner.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self, weak owner, weak tabs, weak scroll] _ in
-      guard let self, let owner, let tabs, let scroll, self.focused,
+      guard let self, let owner, let tabs, let scroll, self.tabFocused,
             self.window != nil, self.registeredScroll === scroll,
             let selected = tabs.selectedViewController, self.isDescendant(of: selected.view) else { return }
       self.register(scroll, from: owner, in: tabs)
