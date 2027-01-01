@@ -5,12 +5,14 @@
     "name": "Listening Buddies",
     "bundleIdentifier": "stream.kralsei.listeningbuddies",
     "developerName": "Kris",
-    "localizedDescription": "WHERE THE FUCK IS MY ATPROTO?!?!?!??!?",
-    "iconURL": "https://depot.tenna.party/listeningbuddies/icon.png",
+    "localizedDescription": "A music client for the Atmosphere.",
+    "iconURL": "https://depot.tenna.party/softwaredistribution/listeningbuddies/icon.png",
     "category": "entertainment",
     "screenshots": [
-      "https://depot.tenna.party/softwaredistribution/listeningbuddies/screenshot1.png",
-      "https://depot.tenna.party/softwaredistribution/listeningbuddies/screenshot2.png"
+      "https://depot.tenna.party/softwaredistribution/listeningbuddies/screenshot1.png?v=1",
+      "https://depot.tenna.party/softwaredistribution/listeningbuddies/screenshot2.png?v=1",
+      "https://depot.tenna.party/softwaredistribution/listeningbuddies/screenshot3.png?v=1",
+      "https://depot.tenna.party/softwaredistribution/listeningbuddies/screenshot4.png?v=1"
     ]
   }
 }
