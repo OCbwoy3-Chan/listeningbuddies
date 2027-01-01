@@ -618,6 +618,14 @@ msgstr "Iekļauts katrā klausījumā"
 msgid "Installed bundle identifier"
 msgstr ""
 
+#: src/components/music-source-settings.ios.tsx:152
+msgid "iTunes search"
+msgstr ""
+
+#: src/components/music-source-settings.ios.tsx:173
+msgid "iTunes search is available without a MusicKit developer token. Playback depends on your Apple Music access and may stop in the background."
+msgstr ""
+
 #: src/i18n/messages.ts:7
 msgid "Library"
 msgstr "Bibliotēka"
@@ -1064,8 +1072,8 @@ msgid "Storage"
 msgstr ""
 
 #: src/components/music-source-settings.ios.tsx:152
-msgid "Sync Library only"
-msgstr ""
+#~ msgid "Sync Library only"
+#~ msgstr ""
 
 #: src/components/atproto-settings.tsx:167
 #: src/teal/screens.tsx:606
@@ -1232,5 +1240,5 @@ msgstr "Jūsu mūzikas bibliotēka ir tukša."
 #~ msgstr "Šeit ir tava mūzika"
 
 #: src/components/music-source-settings.ios.tsx:173
-msgid "Your saved music is available through the device library. Full catalog access requires MusicKit App Service authorization."
-msgstr ""
+#~ msgid "Your saved music is available through the device library. Full catalog access requires MusicKit App Service authorization."
+#~ msgstr ""

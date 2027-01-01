@@ -323,7 +323,12 @@ export class MixedPlaylist {
           const copy = choice.copy;
           this.appleId = copy.libraryId ?? copy.catalogId ?? rawId(copy.id);
           const autoplay = this.wantsPlay;
-          await appleMusic.load(this.appleId, !!copy.libraryId, position, autoplay);
+          if (rawId(copy.id).startsWith('store:')) {
+            this.appleId = rawId(copy.id).slice(6);
+            await appleMusic.loadStore(this.appleId, position, autoplay, copy.duration ?? song.duration ?? 0);
+          } else {
+            await appleMusic.load(this.appleId, !!copy.libraryId, position, autoplay);
+          }
           if (run !== this.revision || this.fallback !== retry) return;
           this.appleReady = true;
           if (this.currentTime !== position) {

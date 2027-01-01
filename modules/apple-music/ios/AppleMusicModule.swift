@@ -28,6 +28,8 @@ public final class AppleMusicModule: Module {
   private var ended = false
   private var generation = 0
   private var hasQueuedMusic = false
+  private var usesStorePlayer = false
+  @MainActor private var storePlayer: MPMusicPlayerController { .applicationQueuePlayer }
   private var isLoading = false
   private var wantsPlayback = false
   private var isObserving = false
@@ -126,6 +128,14 @@ public final class AppleMusicModule: Module {
         }
       }
     }
+    AsyncFunction("loadStore") { (id: String, position: Double, autoplay: Bool, duration: Double, promise: Promise) -> Void in
+      Task { @MainActor in
+        do {
+          try await self.loadSong(id: id, library: false, position: position, autoplay: autoplay, storeDuration: duration)
+          promise.resolve()
+        } catch { promise.reject(error) }
+      }
+    }
     AsyncFunction("play") { (promise: Promise) -> Void in
       Task { @MainActor in
         if self.isLoading {
@@ -144,12 +154,15 @@ public final class AppleMusicModule: Module {
             self.seek(to: 0)
           }
           let player = ApplicationMusicPlayer.shared
-          try await player.play()
+          if self.usesStorePlayer { self.storePlayer.play() }
+          else { try await player.play() }
           guard generation == self.generation else {
             if !self.hasQueuedMusic { player.stop() }
             throw AppleMusicBridgeError.superseded
           }
-          if !self.wantsPlayback { player.pause() }
+          if !self.wantsPlayback {
+            if self.usesStorePlayer { self.storePlayer.pause() } else { player.pause() }
+          }
           self.emitPlaybackStatus()
           self.configureTransport(enabled: true)
           self.startMonitoring()
@@ -166,7 +179,7 @@ public final class AppleMusicModule: Module {
       Task { @MainActor in
         self.wantsPlayback = false
         if self.loadedID != nil {
-          ApplicationMusicPlayer.shared.pause()
+          if self.usesStorePlayer { self.storePlayer.pause() } else { ApplicationMusicPlayer.shared.pause() }
           self.emitPlaybackStatus()
         }
         promise.resolve()
@@ -223,6 +236,7 @@ public final class AppleMusicModule: Module {
     }
     guard authorization == .authorized else { return status }
 
+    status["storeAvailable"] = MPMediaLibrary.authorizationStatus() == .authorized
     do {
       var request = MusicLibraryRequest<Song>()
       request.limit = 1
@@ -261,7 +275,7 @@ public final class AppleMusicModule: Module {
       recordStatusError(error, stage: "storefront", status: &status)
     }
     if status["authorized"] as? Bool == true,
-       status["libraryAvailable"] as? Bool == true,
+       (status["libraryAvailable"] as? Bool == true || status["storeAvailable"] as? Bool == true),
        status["apiAvailable"] as? Bool != true {
       status["state"] = "libraryOnly"
       // Saved library items can include purchased, synced, and subscription tracks.
@@ -322,37 +336,62 @@ public final class AppleMusicModule: Module {
   }
 
   @MainActor
-  private func loadSong(id: String, library: Bool, position: Double, autoplay: Bool) async throws {
+  private func loadSong(id: String, library: Bool, position: Double, autoplay: Bool, storeDuration: Double? = nil) async throws {
     try requireAuthorization()
     stopPlayback()
     let requestGeneration = generation
     isLoading = true
     wantsPlayback = autoplay
     do {
-      let song = try await findSong(id: id, library: library)
-      guard requestGeneration == generation else { throw AppleMusicBridgeError.superseded }
-      let player = ApplicationMusicPlayer.shared
-      player.queue = ApplicationMusicPlayer.Queue(for: [song])
-      hasQueuedMusic = true
-      player.state.repeatMode = MusicPlayer.RepeatMode.none
-      player.state.shuffleMode = MusicPlayer.ShuffleMode.off
-      try await player.prepareToPlay()
-      guard requestGeneration == generation else {
-        if !hasQueuedMusic { player.stop() }
-        throw AppleMusicBridgeError.superseded
-      }
-      duration = song.duration ?? 0
-      loadedID = id
-      if position.isFinite {
-        player.playbackTime = max(0, duration > 0 ? min(position, duration) : position)
-      }
-      if wantsPlayback {
-        try await player.play()
+      if let storeDuration {
+        guard UInt64(id) != nil, MPMediaLibrary.authorizationStatus() == .authorized else {
+          throw AppleMusicBridgeError.unauthorized
+        }
+        usesStorePlayer = true
+        hasQueuedMusic = true
+        let player = storePlayer
+        player.setQueue(with: [id])
+        player.repeatMode = .none
+        player.shuffleMode = .off
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+          player.prepareToPlay { error in
+            if let error { continuation.resume(throwing: error) }
+            else { continuation.resume() }
+          }
+        }
+        guard requestGeneration == generation else { throw AppleMusicBridgeError.superseded }
+        duration = player.nowPlayingItem?.playbackDuration ?? max(0, storeDuration)
+        loadedID = id
+        if position.isFinite {
+          player.currentPlaybackTime = max(0, duration > 0 ? min(position, duration) : position)
+        }
+        if wantsPlayback { player.play() }
+      } else {
+        let song = try await findSong(id: id, library: library)
+        guard requestGeneration == generation else { throw AppleMusicBridgeError.superseded }
+        let player = ApplicationMusicPlayer.shared
+        player.queue = ApplicationMusicPlayer.Queue(for: [song])
+        hasQueuedMusic = true
+        player.state.repeatMode = MusicPlayer.RepeatMode.none
+        player.state.shuffleMode = MusicPlayer.ShuffleMode.off
+        try await player.prepareToPlay()
         guard requestGeneration == generation else {
           if !hasQueuedMusic { player.stop() }
           throw AppleMusicBridgeError.superseded
         }
-        if !wantsPlayback { player.pause() }
+        duration = song.duration ?? 0
+        loadedID = id
+        if position.isFinite {
+          player.playbackTime = max(0, duration > 0 ? min(position, duration) : position)
+        }
+        if wantsPlayback {
+          try await player.play()
+          guard requestGeneration == generation else {
+            if !hasQueuedMusic { player.stop() }
+            throw AppleMusicBridgeError.superseded
+          }
+          if !wantsPlayback { player.pause() }
+        }
       }
       isLoading = false
       configureTransport(enabled: true)
@@ -371,7 +410,8 @@ public final class AppleMusicModule: Module {
   private func seek(to seconds: Double) {
     guard loadedID != nil, seconds.isFinite else { return }
     let position = max(0, duration > 0 ? min(seconds, duration) : seconds)
-    ApplicationMusicPlayer.shared.playbackTime = position
+    if usesStorePlayer { storePlayer.currentPlaybackTime = position }
+    else { ApplicationMusicPlayer.shared.playbackTime = position }
     lastPosition = position
     lastPlaying = nil
     ended = false
@@ -391,8 +431,9 @@ public final class AppleMusicModule: Module {
     isLoading = false
     wantsPlayback = false
     if hasQueuedMusic {
-      ApplicationMusicPlayer.shared.stop()
+      if usesStorePlayer { storePlayer.stop() } else { ApplicationMusicPlayer.shared.stop() }
       hasQueuedMusic = false
+      usesStorePlayer = false
     }
     configureTransport(enabled: false)
   }
@@ -420,15 +461,30 @@ public final class AppleMusicModule: Module {
   private func emitPlaybackStatus() {
     guard let id = loadedID, !ended else { return }
     let player = ApplicationMusicPlayer.shared
-    let status = player.state.playbackStatus
-    let position = player.playbackTime.isFinite ? max(0, player.playbackTime) : lastPosition
-    let playing = status == .playing || status == .seekingForward || status == .seekingBackward
+    let time = usesStorePlayer ? storePlayer.currentPlaybackTime : player.playbackTime
+    let position = time.isFinite ? max(0, time) : lastPosition
+    let playing: Bool
+    let stopped: Bool
+    let paused: Bool
+    let queueEmpty: Bool
+    if usesStorePlayer {
+      let state = storePlayer.playbackState
+      playing = state == .playing || state == .seekingForward || state == .seekingBackward
+      stopped = state == .stopped
+      paused = state == .paused
+      queueEmpty = storePlayer.nowPlayingItem == nil
+    } else {
+      let state = player.state.playbackStatus
+      playing = state == .playing || state == .seekingForward || state == .seekingBackward
+      stopped = state == .stopped
+      paused = state == .paused
+      queueEmpty = player.queue.currentEntry == nil
+    }
     if playing { hasPlayed = true }
     let nearEnd = duration > 0 && max(position, lastPosition) >= duration - 2
-    let queueEmpty = player.queue.currentEntry == nil
-    let resetAfterEnd = status == .paused && position < 1 && lastPosition >= max(1, duration - 2)
-    if hasPlayed && ((status == .stopped && (nearEnd || queueEmpty)) ||
-                     (status == .paused && nearEnd && (queueEmpty || resetAfterEnd))) {
+    let resetAfterEnd = paused && position < 1 && lastPosition >= max(1, duration - 2)
+    if hasPlayed && ((stopped && (nearEnd || queueEmpty)) ||
+                     (paused && nearEnd && (queueEmpty || resetAfterEnd))) {
       ended = true
       stopMonitoring()
       sendEvent("onMusicEvent", ["type": "ended", "id": id, "playing": false,

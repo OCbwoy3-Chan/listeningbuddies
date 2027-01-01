@@ -8,6 +8,7 @@ export type Library = {
   account: [string, string];
   apple: boolean;
   appleCatalog: boolean;
+  appleLibrary?: boolean;
   priority: string[];
   enrichment: ('apple' | 'musicbrainz')[];
   storefront?: Promise<string>;
@@ -16,7 +17,7 @@ export type Library = {
 export const digest = (value: string) => bytesToHex(sha256(utf8ToBytes(value)));
 export const sourceId = (c: Connection) => digest(JSON.stringify([c.server, c.username]));
 
-export function createLibraryConnection(servers: Connection[], apple: boolean, priority: string[], enrichment: Library['enrichment'], account: [string, string] = [servers[0]?.server ?? 'apple-music', servers[0]?.username ?? ''], appleCatalog = apple): Connection | null {
+export function createLibraryConnection(servers: Connection[], apple: boolean, priority: string[], enrichment: Library['enrichment'], account: [string, string] = [servers[0]?.server ?? 'apple-music', servers[0]?.username ?? ''], appleCatalog = apple, appleLibrary = apple): Connection | null {
   if (!servers.length && !apple) return null;
   const accounts = new Map(servers.map(c => [sourceId(c), c]));
   const enabled = [...accounts.keys(), ...(apple ? ['apple'] : [])];
@@ -26,8 +27,8 @@ export function createLibraryConnection(servers: Connection[], apple: boolean, p
     server: servers[0]?.server ?? 'apple-music',
     username: servers[0]?.username ?? '',
     token: '',
-    salt: digest(JSON.stringify([servers.map(c => c.salt), order, enrichment, appleCatalog])),
-    library: { servers: accounts, account, apple, appleCatalog, priority: order, enrichment },
+    salt: digest(JSON.stringify([servers.map(c => c.salt), order, enrichment, appleCatalog, appleLibrary])),
+    library: { servers: accounts, account, apple, appleCatalog, appleLibrary, priority: order, enrichment },
   };
 }
 
@@ -72,7 +73,7 @@ export function availableCopies(c: Connection, song: Song) {
   const library = c.library;
   if (!library) return [song];
   const rank = (s: Song) => provider(s.id) === song.preferredSource ? -1 : library.priority.indexOf(provider(s.id) || legacySource(c));
-  return copiesOf(song).filter(s => isApple(s.id) ? library.apple && (library.appleCatalog || !!s.libraryId) : library.servers.has(provider(s.id) || legacySource(c)))
+  return copiesOf(song).filter(s => isApple(s.id) ? library.apple && (library.appleCatalog || !!s.libraryId || rawId(s.id).startsWith('store:')) : library.servers.has(provider(s.id) || legacySource(c)))
     .sort((a, b) => rank(a) - rank(b));
 }
 

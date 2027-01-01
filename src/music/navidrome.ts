@@ -91,7 +91,7 @@ export async function searchLibrary(c: Connection, query: string, signal?: Abort
     return { song: scope(id, result.song ?? []), album: scope(id, result.album ?? []), artist: scope(id, result.artist ?? []) };
   });
   if (library.apple) jobs.push(appleSearch(library, query, true, signal));
-  if (library.appleCatalog) jobs.push(appleSearch(library, query, false, signal));
+  if (library.apple) jobs.push(appleSearch(library, query, false, signal));
   const results = await collect(jobs);
   return {
     song: mergeSongs(results.flatMap(result => result.song ?? [])).map(withFavorite),

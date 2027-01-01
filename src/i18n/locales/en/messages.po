@@ -618,6 +618,14 @@ msgstr "Included with every listen"
 msgid "Installed bundle identifier"
 msgstr "Installed bundle identifier"
 
+#: src/components/music-source-settings.ios.tsx:152
+msgid "iTunes search"
+msgstr "iTunes search"
+
+#: src/components/music-source-settings.ios.tsx:173
+msgid "iTunes search is available without a MusicKit developer token. Playback depends on your Apple Music access and may stop in the background."
+msgstr "iTunes search is available without a MusicKit developer token. Playback depends on your Apple Music access and may stop in the background."
+
 #: src/i18n/messages.ts:7
 msgid "Library"
 msgstr "Library"
@@ -1064,8 +1072,8 @@ msgid "Storage"
 msgstr "Storage"
 
 #: src/components/music-source-settings.ios.tsx:152
-msgid "Sync Library only"
-msgstr "Sync Library only"
+#~ msgid "Sync Library only"
+#~ msgstr "Sync Library only"
 
 #: src/components/atproto-settings.tsx:167
 #: src/teal/screens.tsx:606
@@ -1232,5 +1240,5 @@ msgstr "Your music library is empty."
 #~ msgstr "Your music lives here"
 
 #: src/components/music-source-settings.ios.tsx:173
-msgid "Your saved music is available through the device library. Full catalog access requires MusicKit App Service authorization."
-msgstr "Your saved music is available through the device library. Full catalog access requires MusicKit App Service authorization."
+#~ msgid "Your saved music is available through the device library. Full catalog access requires MusicKit App Service authorization."
+#~ msgstr "Your saved music is available through the device library. Full catalog access requires MusicKit App Service authorization."

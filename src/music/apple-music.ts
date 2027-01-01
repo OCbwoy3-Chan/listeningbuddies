@@ -6,6 +6,7 @@ export type AppleMusicStatus = {
   canPlay: boolean;
   apiAvailable: boolean;
   libraryAvailable?: boolean;
+  storeAvailable?: boolean;
   libraryDiagnostic?: string;
   subscriptionAvailable?: boolean;
   state: 'notDetermined' | 'permissionDenied' | 'permissionRestricted' | 'unavailable'
@@ -32,6 +33,7 @@ type AppleMusicNativeModule = {
   localLibrary(kind: string, id: string | null, relation: string | null, term: string | null, offset: number, limit: number): Promise<string>;
   addToLibrary(id: string): Promise<void>;
   load(id: string, library: boolean, position: number, autoplay: boolean): Promise<void>;
+  loadStore(id: string, position: number, autoplay: boolean, duration: number): Promise<void>;
   play(): Promise<void>;
   pause(): Promise<void>;
   stop(): Promise<void>;
@@ -78,6 +80,9 @@ export const appleMusic = {
   async addToLibrary(id: string) { return native().addToLibrary(id); },
   async load(id: string, library: boolean, position: number, autoplay: boolean) {
     return native().load(id, library, position, autoplay);
+  },
+  async loadStore(id: string, position: number, autoplay: boolean, duration: number) {
+    return native().loadStore(id, position, autoplay, duration);
   },
   async play() { return native().play(); },
   async pause() { return native().pause(); },

@@ -8,7 +8,7 @@ import { accountHref } from '@/navigation/routes';
 import { useTheme } from '@/alf';
 import TrackMenu from '@/components/track-menu';
 import { useSourceActions } from '@/components/track-actions';
-import { isApple } from '@/music/sources';
+import { isApple, rawId } from '@/music/sources';
 import { BrowseRow } from '@/components/music-browse';
 import { SongArtwork } from '@/components/song-artwork';
 import { AppButton, AppText, GlassIconButton } from '@/components/ui';
@@ -26,7 +26,7 @@ const colors = ['#6844A8', '#245E72', '#985740', '#416F53', '#8A4160', '#344C83'
 
 function results(data: SearchResults): Result[] {
   return [
-    ...(data.song ?? []).map(song => ({ kind: 'song' as const, id: song.id, name: song.title, subtitle: [isApple(song.id) && !song.libraryId ? 'Apple Music' : 'Song', song.artist].filter(Boolean).join(' · '), coverArt: song.coverArt, song })),
+    ...(data.song ?? []).map(song => ({ kind: 'song' as const, id: song.id, name: song.title, subtitle: [rawId(song.id).startsWith('store:') ? 'iTunes' : isApple(song.id) && !song.libraryId ? 'Apple Music' : 'Song', song.artist].filter(Boolean).join(' · '), coverArt: song.coverArt, song })),
     ...(data.artist ?? []).map(item => ({ ...item, kind: 'artist' as const, subtitle: 'Artist' })),
     ...(data.album ?? []).map(item => ({ ...item, kind: 'album' as const, subtitle: ['Album', item.artist].filter(Boolean).join(' · ') })),
   ];
