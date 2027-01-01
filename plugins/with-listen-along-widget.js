@@ -72,7 +72,7 @@ module.exports = function withListenAlongWidget(config) {
       const stringsFile = { uuid: project.generateUuid(), fileRef: localized, basename: 'Localizable.strings', target: target.uuid, group: 'Resources' };
       project.addToPbxBuildFileSection(stringsFile);
       project.addToPbxResourcesBuildPhase(stringsFile);
-      // Compile the shared attributes and LiveActivityIntent in the app target as well.
+      // Compile the shared attributes and both LiveActivityIntents in the app target as well.
       // App Intents must be discoverable in the containing app to operate without opening it.
       const appFolder = path.join(root, config.modRequest.projectName);
       for (const file of ['ListenAlongAttributes.swift', 'StopListenAlongIntent.swift']) {
@@ -110,6 +110,20 @@ module.exports = function withListenAlongWidget(config) {
     for (const file of ['ListenAlongAttributes.swift', 'StopListenAlongIntent.swift']) {
       fs.copyFileSync(path.join(widgetFolder, file), path.join(root, config.modRequest.projectName, file));
     }
+    // Share the widget's localized action names with the app target. LiveActivityIntent
+    // executes there, so the app also needs the same language resources.
+    const widgetGroup = project.getPBXGroupByKey(project.findPBXGroupKey({ name: targetName }));
+    const localized = widgetGroup.children.find(file => file.comment === 'Localizable.strings')?.value;
+    if (localized) {
+      const appResources = project.pbxResourcesBuildPhaseObj(app.uuid);
+      const hasStrings = appResources.files.some(file => project.pbxBuildFileSection()[file.value]?.fileRef === localized);
+      if (!hasStrings) {
+        const stringsFile = { uuid: project.generateUuid(), fileRef: localized, basename: 'Localizable.strings', target: app.uuid, group: 'Resources' };
+        project.addToPbxBuildFileSection(stringsFile);
+        project.addToPbxResourcesBuildPhase(stringsFile);
+      }
+    }
+
     return config;
   });
 };

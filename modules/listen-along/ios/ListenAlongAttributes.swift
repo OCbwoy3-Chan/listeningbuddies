@@ -2,20 +2,20 @@ import ActivityKit
 import Foundation
 
 struct ListenAlongAttributes: ActivityAttributes {
+  enum Status: String, Codable, Hashable {
+    case listening, retrying, switchingSource, unavailable, idle
+  }
+
   struct ContentState: Codable, Hashable {
-    var track: String
-    var artist: String
-    var artwork: String?
     var avatar: String?
-    var startedAt: Date
-    var duration: Double?
-    var waiting: Bool
+    var status: Status
   }
 
   var did: String
   var name: String
   var sessionID: String
+  var epoch: String
+  var nonce: String
 
-  static let stopNotification = Notification.Name("ListeningBuddies.ListenAlongStop")
-  static let stoppedSession = "ListeningBuddies.StoppedListenAlongSession"
+  static let actionNotification = Notification.Name("ListeningBuddies.ListenAlongAction")
 }

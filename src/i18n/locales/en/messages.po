@@ -38,7 +38,7 @@ msgid "A track is shared when you listen to half of it or four minutes, whicheve
 msgstr "A track is shared when you listen to half of it or four minutes, whichever comes first."
 
 #: src/app/account/_layout.tsx:24
-#: src/app/account/index.tsx:29
+#: src/app/account/index.tsx:30
 #: src/components/atproto-settings.tsx:29
 msgid "Account"
 msgstr "Account"
@@ -51,7 +51,7 @@ msgstr "Account permissions"
 msgid "Add Navidrome Account"
 msgstr "Add Navidrome Account"
 
-#: src/app/player.tsx:175
+#: src/app/player.tsx:178
 msgid "Add to favorites"
 msgstr "Add to favorites"
 
@@ -88,8 +88,8 @@ msgstr "Albums"
 msgid "All time"
 msgstr "All time"
 
-#: src/teal/screens.tsx:627
-#: src/teal/screens.tsx:791
+#: src/teal/screens.tsx:630
+#: src/teal/screens.tsx:794
 msgid "All-time plays"
 msgstr "All-time plays"
 
@@ -130,7 +130,7 @@ msgstr "Apple Music requires a supported iOS development build"
 msgid "AppView"
 msgstr "AppView"
 
-#: src/app/account/index.tsx:124
+#: src/app/account/index.tsx:125
 msgid "AppView, scrobbling and permissions"
 msgstr "AppView, scrobbling and permissions"
 
@@ -154,12 +154,12 @@ msgstr "Artists"
 #~ msgstr "Artists this account ranks first for in all-time listens."
 
 #: src/app/account/_layout.tsx:37
-#: src/app/account/index.tsx:123
+#: src/app/account/index.tsx:124
 msgid "AT Protocol"
 msgstr "AT Protocol"
 
-#: src/app/account/index.tsx:99
-#: src/app/account/index.tsx:101
+#: src/app/account/index.tsx:100
+#: src/app/account/index.tsx:102
 #: src/teal/screens.tsx:155
 #: src/teal/screens.tsx:157
 msgid "ATProto handle"
@@ -198,7 +198,7 @@ msgstr "Authorized"
 #~ msgid "Authorizing scrobble creation lets the app publish listens when you choose to enable scrobbling."
 #~ msgstr "Authorizing scrobble creation lets the app publish listens when you choose to enable scrobbling."
 
-#: src/app/player.tsx:336
+#: src/app/player.tsx:339
 msgid "Autoplay similar songs"
 msgstr "Autoplay similar songs"
 
@@ -223,11 +223,12 @@ msgstr "Bluesky service proxy"
 msgid "Cached statistics need a refresh"
 msgstr "Cached statistics need a refresh"
 
-#: src/app/account/index.tsx:57
+#: src/app/account/index.tsx:58
 #: src/components/atproto-settings.tsx:103
 #: src/components/choice-sheet.tsx:16
 #: src/components/choice-sheet.tsx:31
 #: src/components/download-action.tsx:20
+#: src/components/listen-along-settings.tsx:74
 #: src/components/music-source-settings.ios.tsx:52
 #: src/components/music-source-settings.ios.tsx:59
 #: src/components/music-source-settings.ios.tsx:69
@@ -259,7 +260,7 @@ msgstr "Change Server"
 msgid "Check your Navidrome connection and available storage."
 msgstr "Check your Navidrome connection and available storage."
 
-#: src/music/player-provider.tsx:288
+#: src/music/player-provider.tsx:309
 msgid "Check your Navidrome connection and try again."
 msgstr "Check your Navidrome connection and try again."
 
@@ -267,7 +268,7 @@ msgstr "Check your Navidrome connection and try again."
 msgid "Checking Apple Music…"
 msgstr "Checking Apple Music…"
 
-#: src/teal/screens.tsx:707
+#: src/teal/screens.tsx:710
 msgid "Choose a version from your library"
 msgstr "Choose a version from your library"
 
@@ -286,7 +287,7 @@ msgstr "Clear Caches"
 msgid "Clearing…"
 msgstr "Clearing…"
 
-#: src/app/account/index.tsx:85
+#: src/app/account/index.tsx:86
 msgid "Close account"
 msgstr "Close account"
 
@@ -311,12 +312,12 @@ msgstr "Connect"
 msgid "Connect a music source to browse and play songs from your library."
 msgstr "Connect a music source to browse and play songs from your library."
 
-#: src/teal/screens.tsx:514
+#: src/teal/screens.tsx:517
 msgid "Connect a music source to listen along with your friends."
 msgstr "Connect a music source to listen along with your friends."
 
 #: src/components/library-songs.tsx:45
-#: src/teal/screens.tsx:515
+#: src/teal/screens.tsx:518
 msgid "Connect Music Source"
 msgstr "Connect Music Source"
 
@@ -330,11 +331,11 @@ msgstr "Connect Music Source"
 #~ msgid "Connect Navidrome to browse and play songs from your library."
 #~ msgstr "Connect Navidrome to browse and play songs from your library."
 
-#: src/teal/screens.tsx:711
+#: src/teal/screens.tsx:714
 msgid "Connect Navidrome to play this song."
 msgstr "Connect Navidrome to play this song."
 
-#: src/app/account/index.tsx:92
+#: src/app/account/index.tsx:93
 msgid "Connect your ATProto account to browse community listening activity."
 msgstr "Connect your ATProto account to browse community listening activity."
 
@@ -355,7 +356,7 @@ msgstr "Connected successfully."
 msgid "Continue"
 msgstr "Continue"
 
-#: src/app/player.tsx:340
+#: src/app/player.tsx:343
 msgid "Continue Playing"
 msgstr "Continue Playing"
 
@@ -383,6 +384,10 @@ msgstr "Could not authorize access. Check that your PDS supports the requested p
 msgid "Could not check Apple Music subscription"
 msgstr "Could not check Apple Music subscription"
 
+#: src/components/listen-along-settings.tsx:66
+msgid "Could not clean up the temporary export. Try Delete Traces in Settings."
+msgstr "Could not clean up the temporary export. Try Delete Traces in Settings."
+
 #: src/components/music-source-settings.ios.tsx:138
 msgid "Could not clear caches. Try again."
 msgstr "Could not clear caches. Try again."
@@ -401,12 +406,20 @@ msgstr "Could not connect your account. Please try again."
 #~ msgid "Could not create a share. Check whether sharing is enabled on your Navidrome server."
 #~ msgstr "Could not create a share. Check whether sharing is enabled on your Navidrome server."
 
+#: src/components/listen-along-settings.tsx:80
+msgid "Could not delete the session traces. Try again."
+msgstr "Could not delete the session traces. Try again."
+
 #: src/components/music-source-settings.ios.tsx:113
 #: src/components/navidrome-settings.tsx:76
 msgid "Could not disconnect from Navidrome. Try again."
 msgstr "Could not disconnect from Navidrome. Try again."
 
-#: src/teal/screens.tsx:520
+#: src/components/listen-along-settings.tsx:61
+msgid "Could not export the session trace. Try again."
+msgstr "Could not export the session trace. Try again."
+
+#: src/teal/screens.tsx:523
 msgid "Could not load all listening activity."
 msgstr "Could not load all listening activity."
 
@@ -435,19 +448,19 @@ msgstr "Could not load your music library."
 #~ msgid "Could not load your Navidrome library."
 #~ msgstr "Could not load your Navidrome library."
 
-#: src/music/player-provider.tsx:610
-#: src/music/player-provider.tsx:1115
+#: src/music/player-provider.tsx:629
+#: src/music/player-provider.tsx:1110
 msgid "Could not play this song. Check your music sources and try again."
 msgstr "Could not play this song. Check your music sources and try again."
 
-#: src/app/player.tsx:614
+#: src/app/player.tsx:617
 #: src/components/library-songs.tsx:57
 msgid "Could not play this song. Check your Navidrome connection and try again."
 msgstr "Could not play this song. Check your Navidrome connection and try again."
 
-#: src/music/player-provider.tsx:607
-#: src/music/player-provider.tsx:811
-#: src/music/player-provider.tsx:1112
+#: src/music/player-provider.tsx:626
+#: src/music/player-provider.tsx:840
+#: src/music/player-provider.tsx:1107
 msgid "Could not play this song. Waiting for the next track."
 msgstr "Could not play this song. Waiting for the next track."
 
@@ -484,10 +497,18 @@ msgstr "Could not sign in. Check your handle and try again."
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
+#: src/music/player-provider.tsx:790
+msgid "Could not start Listen Along."
+msgstr "Could not start Listen Along."
+
 #: src/app/(tabs)/library/collection.tsx:150
-#: src/music/player-provider.tsx:288
+#: src/music/player-provider.tsx:309
 msgid "Could not update favorite"
 msgstr "Could not update favorite"
+
+#: src/components/listen-along-settings.tsx:50
+msgid "Could not update the Listen Along setting. Try again."
+msgstr "Could not update the Listen Along setting. Try again."
 
 #: src/components/navidrome-share.tsx:37
 #~ msgid "Create public link"
@@ -504,6 +525,12 @@ msgstr "Create scrobbles"
 #: src/app/(tabs)/library/collection.tsx:171
 msgid "Default order"
 msgstr "Default order"
+
+#: src/components/listen-along-settings.tsx:73
+#: src/components/listen-along-settings.tsx:75
+#: src/components/listen-along-settings.tsx:103
+msgid "Delete Traces"
+msgstr "Delete Traces"
 
 #: src/components/music-source-settings.ios.tsx:210
 msgid "Diagnostics"
@@ -573,6 +600,18 @@ msgstr "Enable Apple Music"
 msgid "Enable profile details"
 msgstr "Enable profile details"
 
+#: src/components/listen-along-settings.tsx:91
+msgid "Enhanced"
+msgstr "Enhanced"
+
+#: src/components/listen-along-settings.tsx:92
+msgid "Enhanced Listen Along"
+msgstr "Enhanced Listen Along"
+
+#: src/components/listen-along-settings.tsx:109
+msgid "Enhanced uses adaptive recovery and saves local diagnostics up to 5 MB. Changes take effect immediately without interrupting playback. Traces are shared only when you export them."
+msgstr "Enhanced uses adaptive recovery and saves local diagnostics up to 5 MB. Changes take effect immediately without interrupting playback. Traces are shared only when you export them."
+
 #: src/components/music-source-settings.ios.tsx:58
 #: src/components/navidrome-settings.tsx:29
 msgid "Enter a valid Navidrome server URL, including http:// or https://."
@@ -582,7 +621,7 @@ msgstr "Enter a valid Navidrome server URL, including http:// or https://."
 msgid "Enter a valid server URL and a Bluesky service DID with its service fragment."
 msgstr "Enter a valid server URL and a Bluesky service DID with its service fragment."
 
-#: src/app/account/index.tsx:55
+#: src/app/account/index.tsx:56
 msgid "Enter your handle, for example kris.kralsei.stream."
 msgstr "Enter your handle, for example kris.kralsei.stream."
 
@@ -595,6 +634,10 @@ msgstr "Enter your Navidrome username and password."
 #: src/components/navidrome-settings.tsx:18
 msgid "Enter your server address, for example https://music.example.com."
 msgstr "Enter your server address, for example https://music.example.com."
+
+#: src/components/listen-along-settings.tsx:98
+msgid "Export Session Trace"
+msgstr "Export Session Trace"
 
 #: src/app/(tabs)/library/collection.tsx:163
 #: src/components/track-actions.tsx:124
@@ -609,15 +652,15 @@ msgstr "Friends"
 msgid "Friends listening now"
 msgstr "Friends listening now"
 
-#: src/app/player.tsx:341
+#: src/app/player.tsx:344
 msgid "From {sourceName}"
 msgstr "From {sourceName}"
 
-#: src/app/player.tsx:341
+#: src/app/player.tsx:344
 msgid "From your library"
 msgstr "From your library"
 
-#: src/components/mini-player.tsx:83
+#: src/components/mini-player.tsx:88
 msgid "Go to"
 msgstr "Go to"
 
@@ -666,17 +709,26 @@ msgstr "iTunes search is available without a MusicKit developer token. Playback 
 msgid "Library"
 msgstr "Library"
 
+#: src/components/listen-along-settings.tsx:50
+#: src/components/listen-along-settings.tsx:61
+#: src/components/listen-along-settings.tsx:66
+#: src/components/listen-along-settings.tsx:80
+#: src/components/listen-along-settings.tsx:88
 #: src/teal/screens.tsx:129
-#: src/teal/screens.tsx:558
+#: src/teal/screens.tsx:561
 msgid "Listen Along"
 msgstr "Listen Along"
+
+#: src/music/player-provider.tsx:739
+msgid "Listen Along requires an updated iOS build."
+msgstr "Listen Along requires an updated iOS build."
 
 #: src/teal/screens.tsx:132
 msgid "Listener profiles"
 msgstr "Listener profiles"
 
-#: src/teal/screens.tsx:631
-#: src/teal/screens.tsx:795
+#: src/teal/screens.tsx:634
+#: src/teal/screens.tsx:798
 msgid "Listeners"
 msgstr "Listeners"
 
@@ -684,19 +736,19 @@ msgstr "Listeners"
 msgid "Listening Activity"
 msgstr "Listening Activity"
 
-#: src/teal/screens.tsx:558
+#: src/teal/screens.tsx:561
 msgid "Listening Along"
 msgstr "Listening Along"
 
-#: src/app/account/index.tsx:80
+#: src/app/account/index.tsx:81
 msgid "Listening Buddies"
 msgstr "Listening Buddies"
 
-#: src/teal/screens.tsx:518
+#: src/teal/screens.tsx:521
 msgid "Listening now"
 msgstr "Listening now"
 
-#: src/teal/screens.tsx:721
+#: src/teal/screens.tsx:724
 msgid "Listening period"
 msgstr "Listening period"
 
@@ -704,7 +756,7 @@ msgstr "Listening period"
 msgid "Listening permissions let the app publish qualifying listens and your current track when you enable scrobbling."
 msgstr "Listening permissions let the app publish qualifying listens and your current track when you enable scrobbling."
 
-#: src/teal/screens.tsx:717
+#: src/teal/screens.tsx:720
 msgid "Listening stats"
 msgstr "Listening stats"
 
@@ -717,13 +769,17 @@ msgstr "Listening time"
 #~ msgid "Listening with {0}"
 #~ msgstr "Listening with {0}"
 
+#: src/components/mini-player.tsx:32
+msgid "Listening with {friendName}"
+msgstr "Listening with {friendName}"
+
 #: src/app/player.tsx:139
 #: src/teal/screens.tsx:509
 msgid "Listening with {name}"
 msgstr "Listening with {name}"
 
-#: src/app/player.tsx:357
-#: src/app/player.tsx:478
+#: src/app/player.tsx:360
+#: src/app/player.tsx:481
 msgid "Load more songs"
 msgstr "Load more songs"
 
@@ -752,21 +808,21 @@ msgstr "More options"
 #~ msgid "More to explore"
 #~ msgstr "More to explore"
 
-#: src/app/player.tsx:429
+#: src/app/player.tsx:432
 msgid "Move down"
 msgstr "Move down"
 
-#: src/app/player.tsx:429
+#: src/app/player.tsx:432
 msgid "Move up"
 msgstr "Move up"
 
 #: src/app/account/_layout.tsx:36
-#: src/app/account/index.tsx:146
+#: src/app/account/index.tsx:147
 #: src/components/music-source-settings.ios.tsx:189
 msgid "Music Sources"
 msgstr "Music Sources"
 
-#: src/app/account/index.tsx:147
+#: src/app/account/index.tsx:148
 msgid "Navidrome, Apple Music and playback priority"
 msgstr "Navidrome, Apple Music and playback priority"
 
@@ -774,13 +830,13 @@ msgstr "Navidrome, Apple Music and playback priority"
 #~ msgid "New"
 #~ msgstr "New"
 
-#: src/app/player.tsx:610
-#: src/components/mini-player.tsx:38
-#: src/components/mini-player.tsx:111
+#: src/app/player.tsx:613
+#: src/components/mini-player.tsx:41
+#: src/components/mini-player.tsx:126
 msgid "Next song"
 msgstr "Next song"
 
-#: src/teal/screens.tsx:766
+#: src/teal/screens.tsx:769
 msgid "No albums available"
 msgstr "No albums available"
 
@@ -805,12 +861,12 @@ msgstr "No songs available"
 #~ msgid "No top listener rankings yet."
 #~ msgstr "No top listener rankings yet."
 
-#: src/app/player.tsx:351
-#: src/app/player.tsx:463
+#: src/app/player.tsx:354
+#: src/app/player.tsx:466
 msgid "No upcoming songs"
 msgstr "No upcoming songs"
 
-#: src/teal/screens.tsx:524
+#: src/teal/screens.tsx:527
 msgid "None of your friends are listening right now."
 msgstr "None of your friends are listening right now."
 
@@ -822,7 +878,7 @@ msgstr "Not authorized"
 msgid "Not connected"
 msgstr "Not connected"
 
-#: src/app/account/index.tsx:29
+#: src/app/account/index.tsx:30
 msgid "Not logged in"
 msgstr "Not logged in"
 
@@ -830,7 +886,7 @@ msgstr "Not logged in"
 msgid "Not Playing"
 msgstr "Not Playing"
 
-#: src/app/player.tsx:271
+#: src/app/player.tsx:274
 msgid "Now playing"
 msgstr "Now playing"
 
@@ -842,8 +898,8 @@ msgstr "Open account"
 #~ msgid "Open Account"
 #~ msgstr "Open Account"
 
-#: src/components/mini-player.tsx:35
-#: src/components/mini-player.tsx:35
+#: src/components/mini-player.tsx:38
+#: src/components/mini-player.tsx:38
 msgid "Open player"
 msgstr "Open player"
 
@@ -855,14 +911,14 @@ msgstr "Open Settings"
 msgid "Optional metadata"
 msgstr "Optional metadata"
 
-#: src/app/player.tsx:607
-#: src/components/mini-player.tsx:96
+#: src/app/player.tsx:610
+#: src/components/mini-player.tsx:111
 msgid "Pause"
 msgstr "Pause"
 
-#: src/app/player.tsx:607
+#: src/app/player.tsx:610
 #: src/components/collection-play-controls.tsx:19
-#: src/components/mini-player.tsx:96
+#: src/components/mini-player.tsx:111
 msgid "Play"
 msgstr "Play"
 
@@ -874,8 +930,12 @@ msgstr "Play After"
 msgid "Play Next"
 msgstr "Play Next"
 
-#: src/app/player.tsx:517
-#: src/teal/screens.tsx:553
+#: src/music/player-provider.tsx:842
+msgid "Playback interrupted."
+msgstr "Playback interrupted."
+
+#: src/app/player.tsx:520
+#: src/teal/screens.tsx:556
 msgid "Playback position"
 msgstr "Playback position"
 
@@ -888,8 +948,8 @@ msgstr "Playback Priority"
 msgid "Playback subscription unavailable"
 msgstr "Playback subscription unavailable"
 
-#: src/music/player-provider.tsx:610
-#: src/music/player-provider.tsx:1115
+#: src/music/player-provider.tsx:629
+#: src/music/player-provider.tsx:1110
 msgid "Playback unavailable"
 msgstr "Playback unavailable"
 
@@ -901,7 +961,7 @@ msgstr "Playlist"
 #~ msgid "Playlists"
 #~ msgstr "Playlists"
 
-#: src/teal/screens.tsx:623
+#: src/teal/screens.tsx:626
 msgid "Plays"
 msgstr "Plays"
 
@@ -909,12 +969,12 @@ msgstr "Plays"
 #~ msgid "Popular songs"
 #~ msgstr "Popular songs"
 
-#: src/teal/screens.tsx:766
+#: src/teal/screens.tsx:769
 msgid "Popular songs aren’t available for this artist."
 msgstr "Popular songs aren’t available for this artist."
 
-#: src/app/player.tsx:605
-#: src/components/mini-player.tsx:37
+#: src/app/player.tsx:608
+#: src/components/mini-player.tsx:40
 msgid "Previous song"
 msgstr "Previous song"
 
@@ -935,7 +995,7 @@ msgid "Recent listening activity"
 msgstr "Recent listening activity"
 
 #: src/teal/screens.tsx:413
-#: src/teal/screens.tsx:606
+#: src/teal/screens.tsx:609
 msgid "Recent Listens"
 msgstr "Recent Listens"
 
@@ -966,7 +1026,7 @@ msgstr "Remove cached artwork and metadata?"
 msgid "Remove Download"
 msgstr "Remove Download"
 
-#: src/app/player.tsx:175
+#: src/app/player.tsx:178
 msgid "Remove from favorites"
 msgstr "Remove from favorites"
 
@@ -975,22 +1035,22 @@ msgid "Remove the offline files from this device?"
 msgstr "Remove the offline files from this device?"
 
 #. placeholder {0}: song.title
-#: src/app/player.tsx:428
+#: src/app/player.tsx:431
 msgid "Reorder {0}"
 msgstr "Reorder {0}"
 
-#: src/app/player.tsx:324
-#: src/app/player.tsx:445
+#: src/app/player.tsx:327
+#: src/app/player.tsx:448
 msgid "Repeat off"
 msgstr "Repeat off"
 
-#: src/app/player.tsx:324
-#: src/app/player.tsx:445
+#: src/app/player.tsx:327
+#: src/app/player.tsx:448
 msgid "Repeat queue"
 msgstr "Repeat queue"
 
-#: src/app/player.tsx:324
-#: src/app/player.tsx:445
+#: src/app/player.tsx:327
+#: src/app/player.tsx:448
 msgid "Repeat song"
 msgstr "Repeat song"
 
@@ -999,9 +1059,19 @@ msgstr "Repeat song"
 msgid "Restore defaults"
 msgstr "Restore defaults"
 
-#: src/teal/screens.tsx:705
+#: src/app/player.tsx:143
+#: src/components/mini-player.tsx:100
+#: src/teal/screens.tsx:512
+msgid "Retry"
+msgstr "Retry"
+
+#: src/teal/screens.tsx:708
 msgid "Retry Library Lookup"
 msgstr "Retry Library Lookup"
+
+#: src/music/player-provider.tsx:843
+msgid "Retrying…"
+msgstr "Retrying…"
 
 #: src/components/atproto-settings.tsx:134
 msgid "Review permissions"
@@ -1079,13 +1149,13 @@ msgid "Show more"
 msgstr "Show more"
 
 #: src/app/(tabs)/library/collection.tsx:255
-#: src/app/player.tsx:332
-#: src/app/player.tsx:455
+#: src/app/player.tsx:335
+#: src/app/player.tsx:458
 msgid "Shuffle"
 msgstr "Shuffle"
 
-#: src/app/account/index.tsx:59
-#: src/app/account/index.tsx:114
+#: src/app/account/index.tsx:60
+#: src/app/account/index.tsx:115
 #: src/components/music-source-settings.ios.tsx:70
 #: src/components/music-source-settings.ios.tsx:104
 #: src/components/music-source-settings.ios.tsx:196
@@ -1108,11 +1178,11 @@ msgstr "Sign in to configure your AT Protocol account."
 msgid "Sign in to Navidrome"
 msgstr "Sign in to Navidrome"
 
-#: src/app/account/index.tsx:54
+#: src/app/account/index.tsx:55
 msgid "Sign in with AT Protocol"
 msgstr "Sign in with AT Protocol"
 
-#: src/app/account/index.tsx:138
+#: src/app/account/index.tsx:139
 msgid "Sign Out"
 msgstr "Sign Out"
 
@@ -1125,7 +1195,7 @@ msgstr "Some downloads failed"
 msgid "Song Information"
 msgstr "Song Information"
 
-#: src/components/mini-player.tsx:121
+#: src/components/mini-player.tsx:137
 #: src/components/track-menu.tsx:22
 msgid "Song options"
 msgstr "Song options"
@@ -1139,11 +1209,17 @@ msgstr "Songs"
 msgid "Sort songs"
 msgstr "Sort songs"
 
-#: src/app/player.tsx:143
+#: src/components/listen-along-settings.tsx:110
+msgid "Standard follows your configured source order and stops saving new diagnostics. Changes take effect immediately without interrupting playback."
+msgstr "Standard follows your configured source order and stops saving new diagnostics. Changes take effect immediately without interrupting playback."
+
+#: src/app/player.tsx:146
 msgid "Stop"
 msgstr "Stop"
 
-#: src/teal/screens.tsx:511
+#: src/app/player.tsx:145
+#: src/components/mini-player.tsx:104
+#: src/teal/screens.tsx:513
 msgid "Stop listening along"
 msgstr "Stop listening along"
 
@@ -1151,13 +1227,17 @@ msgstr "Stop listening along"
 msgid "Storage"
 msgstr "Storage"
 
+#: src/components/listen-along-settings.tsx:38
+msgid "Storage unavailable"
+msgstr "Storage unavailable"
+
 #: src/components/music-source-settings.ios.tsx:152
 #~ msgid "Sync Library only"
 #~ msgstr "Sync Library only"
 
 #: src/components/atproto-settings.tsx:167
-#: src/teal/screens.tsx:784
-#: src/teal/screens.tsx:815
+#: src/teal/screens.tsx:787
+#: src/teal/screens.tsx:818
 msgid "teal.fm"
 msgstr "teal.fm"
 
@@ -1174,9 +1254,13 @@ msgstr "The app uses this AppView for charts, listening history and music statis
 msgid "The displayed cache size is an estimate. Clearing caches removes temporary music files, artwork and metadata. Your downloaded songs are kept."
 msgstr "The displayed cache size is an estimate. Clearing caches removes temporary music files, artwork and metadata. Your downloaded songs are kept."
 
+#: src/components/listen-along-settings.tsx:73
+msgid "This removes local session diagnostics. Your music, downloads, listening history and settings are kept."
+msgstr "This removes local session diagnostics. Your music, downloads, listening history and settings are kept."
+
 #: src/music/player-provider.tsx:793
-msgid "This song is unavailable or has already ended. Waiting for the next track."
-msgstr "This song is unavailable or has already ended. Waiting for the next track."
+#~ msgid "This song is unavailable or has already ended. Waiting for the next track."
+#~ msgstr "This song is unavailable or has already ended. Waiting for the next track."
 
 #: src/app/(tabs)/library/collection.tsx:172
 msgid "Title"
@@ -1186,7 +1270,7 @@ msgstr "Title"
 msgid "Today"
 msgstr "Today"
 
-#: src/teal/screens.tsx:603
+#: src/teal/screens.tsx:606
 msgid "Top Albums"
 msgstr "Top Albums"
 
@@ -1199,16 +1283,16 @@ msgstr "Top Artists"
 #~ msgstr "Top Listener"
 
 #: src/teal/screens.tsx:409
-#: src/teal/screens.tsx:729
-#: src/teal/screens.tsx:815
-#: src/teal/screens.tsx:821
+#: src/teal/screens.tsx:732
+#: src/teal/screens.tsx:818
+#: src/teal/screens.tsx:824
 msgid "Top Listeners"
 msgstr "Top Listeners"
 
 #: src/app/(tabs)/library/collection.tsx:168
 #: src/app/(tabs)/library/collection.tsx:262
 #: src/teal/screens.tsx:401
-#: src/teal/screens.tsx:599
+#: src/teal/screens.tsx:602
 msgid "Top Songs"
 msgstr "Top Songs"
 
@@ -1253,15 +1337,19 @@ msgid "Try again"
 msgstr "Try again"
 
 #: src/teal/screens.tsx:108
-#: src/teal/screens.tsx:521
+#: src/teal/screens.tsx:524
 msgid "Try Again"
 msgstr "Try Again"
+
+#: src/music/player-provider.tsx:844
+msgid "Trying another source…"
+msgstr "Trying another source…"
 
 #: src/components/music-source-settings.ios.tsx:189
 msgid "Turn sources off to temporarily hide their music. Accounts and downloads are kept."
 msgstr "Turn sources off to temporarily hide their music. Accounts and downloads are kept."
 
-#: src/teal/screens.tsx:710
+#: src/teal/screens.tsx:713
 msgid "Unavailable in your library"
 msgstr "Unavailable in your library"
 
@@ -1272,17 +1360,17 @@ msgstr "Unfavorite"
 
 #: src/teal/screens.tsx:212
 #: src/teal/screens.tsx:229
-#: src/teal/screens.tsx:552
+#: src/teal/screens.tsx:555
 msgid "Unknown artist"
 msgstr "Unknown artist"
 
 #: src/app/player.tsx:118
-#: src/app/player.tsx:461
+#: src/app/player.tsx:464
 msgid "Up next"
 msgstr "Up next"
 
 #: src/components/library-songs.tsx:58
-#: src/teal/screens.tsx:517
+#: src/teal/screens.tsx:520
 msgid "Update your development build to enable music playback."
 msgstr "Update your development build to enable music playback."
 
@@ -1295,11 +1383,15 @@ msgstr "Update your development build to enable music playback."
 msgid "Verify that MusicKit is enabled for the installed app’s bundle identifier in the Apple Developer portal. Sideloading can change this identifier."
 msgstr "Verify that MusicKit is enabled for the installed app’s bundle identifier in the Apple Developer portal. Sideloading can change this identifier."
 
-#: src/app/player.tsx:531
+#: src/app/player.tsx:534
 msgid "Volume"
 msgstr "Volume"
 
-#: src/music/player-provider.tsx:732
+#: src/components/mini-player.tsx:60
+msgid "Waiting for music"
+msgstr "Waiting for music"
+
+#: src/music/player-provider.tsx:841
 msgid "Waiting for your friend to play another song."
 msgstr "Waiting for your friend to play another song."
 
@@ -1319,7 +1411,7 @@ msgstr "Year"
 msgid "Your current track and qualifying listens are published publicly on your ATProto account. Turning scrobbling off clears pending listens and your listening status."
 msgstr "Your current track and qualifying listens are published publicly on your ATProto account. Turning scrobbling off clears pending listens and your listening status."
 
-#: src/teal/screens.tsx:799
+#: src/teal/screens.tsx:802
 msgid "Your listener rank"
 msgstr "Your listener rank"
 

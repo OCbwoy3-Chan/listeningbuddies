@@ -30,7 +30,7 @@ type AccountContextValue = AccountSettings & {
   setScrobblingEnabled: (enabled: boolean) => Promise<void>;
   setAppViews: (url: string, proxy: string) => Promise<void>;
   setScrobbleMetadata: (metadata: ScrobbleMetadata) => Promise<void>;
-  enqueueScrobble: (song: NavidromeSong, playedTime: string, connection?: NavidromeConnection) => Promise<void>;
+  enqueueScrobble: (song: NavidromeSong, playedTime: string, connection?: NavidromeConnection, entryID?: string) => Promise<boolean>;
   setListeningStatus: (song: NavidromeSong | null, startedAt?: string, connection?: NavidromeConnection) => void;
 };
 
@@ -298,13 +298,14 @@ export function AccountProvider({ children }: PropsWithChildren) {
     }
   }
 
-  const enqueueScrobble = useCallback(async (song: NavidromeSong, playedTime: string, connection?: NavidromeConnection) => {
+  const enqueueScrobble = useCallback(async (song: NavidromeSong, playedTime: string, connection?: NavidromeConnection, entryID?: string) => {
     const account = current.current;
     if (!settings.scrobblingEnabled || !account?.settings.scrobblingEnabled || account.session.did !== did
-      || !getPermissions(account.scope, account.settings.bskyProxy).scrobble) return;
+      || !getPermissions(account.scope, account.settings.bskyProxy).scrobble) return false;
     if (connection) account.connection = connection;
-    account.queue.enqueue(song, playedTime, account.settings.scrobbleMetadata, connection);
+    const queued = account.queue.enqueue(song, playedTime, account.settings.scrobbleMetadata, connection, entryID);
     flush();
+    return queued;
   }, [did, settings.scrobblingEnabled, flush]);
 
   const setListeningStatus = useCallback((song: NavidromeSong | null, startedAt?: string, connection?: NavidromeConnection) => {

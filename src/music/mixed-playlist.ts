@@ -50,6 +50,7 @@ export class MixedPlaylist {
   private timer?: ReturnType<typeof setTimeout>;
   private fallback?: () => void;
   private stopped = Promise.resolve();
+  private appleOperations = new Set<Promise<unknown>>();
   private downloaded: Song[] = [];
   private state: Status = {
     id: 'listening-buddies', currentIndex: 0, trackCount: 0, currentTime: 0,
@@ -111,10 +112,27 @@ export class MixedPlaylist {
     this.queue = [];
     this.release();
   }
+  async releaseForListenAlong() {
+    this.clear();
+    // A native MusicKit prepare/play can finish after its JS request was cancelled.
+    // Wait for those commands to settle before the Swift owner acquires the shared player.
+    await Promise.allSettled([...this.appleOperations]);
+    await this.stopped;
+    if (appleMusic.available) await appleMusic.stop();
+    await appleMusic.setTransport(false);
+    this.emit({ playing: false, isBuffering: false, isLoaded: false });
+  }
+
   destroy() {
     this.clear();
     this.unsubscribe();
     void appleMusic.setTransport(false).catch(() => {});
+  }
+
+  private trackApple<T>(operation: Promise<T>): Promise<T> {
+    this.appleOperations.add(operation);
+    void operation.then(() => this.appleOperations.delete(operation), () => this.appleOperations.delete(operation));
+    return operation;
   }
 
   private cancelResolution() {
@@ -150,7 +168,7 @@ export class MixedPlaylist {
     }
     if (this.appleId) {
       this.appleId = undefined;
-      this.stopped = appleMusic.stop().catch(() => {});
+      this.stopped = this.trackApple(appleMusic.stop()).catch(() => {});
     }
   }
 
@@ -230,19 +248,19 @@ export class MixedPlaylist {
     const retry = this.fallback;
     if (retry && !this.playing && (this.native || this.appleId)) this.watch(retry, true);
     if (this.native && this.resumePosition === undefined) this.native.play();
-    else if (this.appleId) void appleMusic.play().catch(() => { if (this.fallback === retry) retry?.(); });
+    else if (this.appleId) void this.trackApple(appleMusic.play()).catch(() => { if (this.fallback === retry) retry?.(); });
   }
   pause() {
     this.wantsPlay = false;
     if (this.state.isLoaded && this.fallback) this.watch(this.fallback, false);
     if (this.native) this.native.pause();
-    else if (this.appleId) void appleMusic.pause().catch(() => {});
+    else if (this.appleId) void this.trackApple(appleMusic.pause()).catch(() => {});
   }
   async seekTo(seconds: number) {
     const run = this.revision;
     const attempt = this.fallback;
     if (this.native && this.state.isLoaded && this.resumePosition === undefined) await this.native.seekTo(seconds);
-    else if (this.appleId && this.appleReady) await appleMusic.seek(seconds);
+    else if (this.appleId && this.appleReady) await this.trackApple(appleMusic.seek(seconds));
     else if (this.native) this.resumePosition = seconds;
     if (run === this.revision && this.fallback === attempt) this.emit({ currentTime: seconds });
   }
@@ -337,14 +355,14 @@ export class MixedPlaylist {
           const autoplay = this.wantsPlay;
           if (rawId(copy.id).startsWith('store:')) {
             this.appleId = rawId(copy.id).slice(6);
-            await appleMusic.loadStore(this.appleId, position, autoplay, copy.duration ?? song.duration ?? 0);
+            await this.trackApple(appleMusic.loadStore(this.appleId, position, autoplay, copy.duration ?? song.duration ?? 0));
           } else {
-            await appleMusic.load(this.appleId, !!copy.libraryId, position, autoplay);
+            await this.trackApple(appleMusic.load(this.appleId, !!copy.libraryId, position, autoplay));
           }
           if (run !== this.revision || this.fallback !== retry) return;
           this.appleReady = true;
           if (this.currentTime !== position) {
-            await appleMusic.seek(this.currentTime);
+            await this.trackApple(appleMusic.seek(this.currentTime));
             if (run !== this.revision || this.fallback !== retry) return;
           }
           const desired = this.wantsPlay;

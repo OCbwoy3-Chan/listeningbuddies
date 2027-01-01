@@ -11,6 +11,7 @@ Pod::Spec.new do |s|
   s.source         = { :git => '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.frameworks = 'ActivityKit', 'UIKit'
+  s.frameworks = 'ActivityKit', 'UIKit', 'UserNotifications', 'MediaPlayer', 'MusicKit', 'AVFoundation', 'ImageIO', 'UniformTypeIdentifiers', 'Security'
+  s.libraries = 'sqlite3'
   s.source_files = '**/*.{h,m,swift}'
 end

@@ -136,12 +136,12 @@ export default function PlayerScreen() {
           {player.listeningAlong && name && (
             <View style={[a.flex_row, a.align_center, a.justify_between, a.px_lg, a.py_xs]}>
               <View style={a.flex_1}>
-                <AppText tone="secondary" numberOfLines={1}>{_(msg`Listening with ${name}`)}</AppText>
-                {!!player.listenAlongError && <AppText tone="secondary" variant="caption">{player.listenAlongError}</AppText>}
+                <AppText numberOfLines={1} style={{ color: palette.playerForeground }}>{_(msg`Listening with ${name}`)}</AppText>
+                {!!player.listenAlongError && <AppText variant="caption" style={{ color: palette.playerSecondary }}>{player.listenAlongError}</AppText>}
               </View>
-              <Pressable accessibilityRole="button" onPress={player.stopListeningAlong} style={[a.px_md, a.py_md]}>
-                <AppText variant="headline">{_(msg`Stop`)}</AppText>
-              </Pressable>
+              {!!player.listenAlongError && <Pressable accessibilityRole="button" onPress={player.retryListeningAlong} style={[a.px_md, a.py_md]}>
+                <AppText variant="headline" style={{ color: palette.playerAccent }}>{_(msg`Retry`)}</AppText>
+              </Pressable>}
             </View>
           )}
           <View style={[styles.viewport, { paddingHorizontal: horizontalPadding }]} onLayout={({ nativeEvent }) => {
@@ -330,11 +330,11 @@ function IOSPlayerQueue({ onReorderChange }: { onReorderChange: (active: boolean
     <View style={[a.flex_1, iosStyles.queue]}>
       <View style={[a.flex_row, a.items_center, a.gap_md, a.justify_center]}>
           <PlayerButton mode label={_(msg`Shuffle`)} icon={{ ios: 'shuffle' }} size={23}
-            selected={player.shuffle} disabled={!player.song || player.busy} onPress={player.toggleShuffle} />
+            selected={player.shuffle} disabled={!!player.listeningAlong || !player.song || player.busy} onPress={player.toggleShuffle} />
           <PlayerButton mode label={repeatLabel} icon={{ ios: player.repeat === 'one' ? 'repeat.1' : 'repeat' }} size={23}
-            selected={player.repeat !== 'off'} disabled={!player.song || player.busy} onPress={player.cycleRepeat} />
+            selected={player.repeat !== 'off'} disabled={!!player.listeningAlong || !player.song || player.busy} onPress={player.cycleRepeat} />
           <PlayerButton mode label={_(msg`Autoplay similar songs`)} icon={{ ios: 'infinity' }} size={23}
-            selected={player.autoplay} disabled={!player.song} onPress={player.toggleAutoplay} />
+            selected={player.autoplay} disabled={!!player.listeningAlong || !player.song} onPress={player.toggleAutoplay} />
       </View>
       <View style={[a.mt_sm, a.mb_sm]}>
         <AppText accessibilityRole="header" variant="headline" style={[a.font_bold, { color: palette.playerForeground }]}>{_(msg`Continue Playing`)}</AppText>
@@ -604,9 +604,9 @@ function PlaybackControls() {
       <View style={[styles.transport, Platform.OS === 'ios' && a.py_lg]}>
         <PlayerButton label={_(msg`Previous song`)} icon={{ ios: 'backward.fill', android: 'skip_previous', web: 'skip_previous' }}
           size={Platform.OS === 'ios' ? 34 : 37} disabled={disabled || !player.canSkipPrevious} onPress={player.skipPrevious} />
-        <PlayerButton label={player.song?.isPlaying ? _(msg`Pause`) : _(msg`Play`)}
-          icon={player.song?.isPlaying ? { ios: 'pause.fill', android: 'pause', web: 'pause' } : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
-          size={Platform.OS === 'ios' ? 40 : 44} disabled={!player.available || !player.song} onPress={player.toggle} />
+        <PlayerButton label={player.listeningAlong ? _(msg`Stop listening along`) : player.song?.isPlaying ? _(msg`Pause`) : _(msg`Play`)}
+          icon={player.listeningAlong ? { ios: 'xmark.circle.fill' } : player.song?.isPlaying ? { ios: 'pause.fill', android: 'pause', web: 'pause' } : { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
+          size={Platform.OS === 'ios' ? 40 : 44} disabled={!player.available || (!player.song && !player.listeningAlong)} onPress={player.toggle} />
         <PlayerButton label={_(msg`Next song`)} icon={{ ios: 'forward.fill', android: 'skip_next', web: 'skip_next' }}
           size={Platform.OS === 'ios' ? 34 : 37} disabled={disabled || !player.canSkipNext} onPress={player.skipNext} />
       </View>

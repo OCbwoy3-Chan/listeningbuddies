@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "phases": ["ended", "waiting", "resolving", "starting", "playing", "retrying", "switching", "unavailable", "interrupted"],
+  "events": {
+    "join":        ["ended", "waiting", "invalidate"],
+    "observe":     ["active", "resolving", "invalidate"],
+    "idle":        ["active", "waiting", "invalidate"],
+    "select":      ["resolving", "starting", "acquire"],
+    "confirmed":   ["starting retrying switching", "playing", "keep"],
+    "retrySource": ["starting retrying switching playing", "retrying", "acquire"],
+    "alternative": ["starting retrying switching playing", "switching", "acquire"],
+    "exhausted":   ["resolving starting retrying switching playing", "unavailable", "invalidate"],
+    "interrupt":   ["active", "interrupted", "invalidate"],
+    "resume":      ["interrupted unavailable", "resolving", "invalidate"],
+    "reconfigure": ["active", "resolving", "invalidate"],
+    "stop":        ["active", "ended", "invalidate"],
+    "mode":        ["all", "same", "keep"],
+    "seek":        ["playing", "same", "keep"],
+    "adjust":      ["playing", "same", "keep"],
+    "restore":     ["playing", "same", "keep"],
+    "prepared":    ["starting retrying switching", "same", "keep"],
+    "seeking":     ["starting retrying switching", "same", "keep"],
+    "progress":    ["playing", "same", "keep"],
+    "released":    ["ended", "same", "keep"],
+    "rejected":    ["all", "same", "keep"]
+  }
+}

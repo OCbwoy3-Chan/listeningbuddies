@@ -10,15 +10,25 @@ const clockId = Math.floor(Math.random() * 32);
 let lastTimestamp = 0;
 
 // ATProto Timestamp IDs use sort-order base32 for microseconds and clock ID.
-function nextKey() {
-  lastTimestamp = Math.max(Date.now() * 1000, lastTimestamp + 1);
-  let timestamp = lastTimestamp;
+function nextKey(playedTime?: string, entryID?: string) {
+  // Native Listen Along keeps an outbox across launches. A stable record key
+  // makes replay after a crash between queue commit and acknowledgement safe.
+  let timestamp: number;
+  let clock = clockId;
+  if (playedTime && entryID && /^[a-f0-9-]{36}$/i.test(entryID)) {
+    const identifier = entryID.replace(/-/g, '');
+    timestamp = Date.parse(playedTime) * 1000 + parseInt(identifier.slice(0, 5), 16) % 1000;
+    clock = parseInt(identifier.slice(5, 8), 16) % 1024;
+  } else {
+    lastTimestamp = Math.max(Date.now() * 1000, lastTimestamp + 1);
+    timestamp = lastTimestamp;
+  }
   let prefix = '';
   for (let index = 0; index < 11; index++) {
     prefix = alphabet[timestamp % 32] + prefix;
     timestamp = Math.floor(timestamp / 32);
   }
-  return prefix + alphabet[0] + alphabet[clockId];
+  return prefix + alphabet[Math.floor(clock / 32)] + alphabet[clock % 32];
 }
 
 type PendingPlay = {
@@ -119,10 +129,14 @@ export async function openScrobbleQueue(did: string) {
   }
 
   return {
-    enqueue(song: NavidromeSong, playedTime: string, metadata: ScrobbleMetadata, connection?: NavidromeConnection) {
-      if (typeof song.title !== 'string' || !song.title.trim() || !Number.isFinite(Date.parse(playedTime))) return;
+    enqueue(song: NavidromeSong, playedTime: string, metadata: ScrobbleMetadata, connection?: NavidromeConnection, entryID?: string) {
+      if (typeof song.title !== 'string' || !song.title.trim() || !Number.isFinite(Date.parse(playedTime))) return false;
       const record: PlayRecord = { ...makePlayItem(song, playedTime, metadata), $type: collection };
-      save([...pending, { key: nextKey(), record, source: { song, metadata, salt: connection?.salt } }]);
+      const key = nextKey(playedTime, entryID);
+      if (!pending.some(item => item.key === key)) {
+        save([...pending, { key, record, source: { song, metadata, salt: connection?.salt } }]);
+      }
+      return true;
     },
     flush,
     stop,

@@ -440,7 +440,7 @@ function FriendsContent() {
   const { _ } = useLingui();
   const t = useTheme();
   const { session } = useAccount();
-  const { listeningAlong, listenAlongError, stopListeningAlong, audioUnavailable } = usePlayer();
+  const { listeningAlong, listenAlongError, stopListeningAlong, retryListeningAlong, audioUnavailable } = usePlayer();
   const { connection } = useConnection();
   const focused = useIsFocused();
   const [active, setActive] = useState(AppState.currentState === 'active');
@@ -508,7 +508,10 @@ function FriendsContent() {
         {listeningAlong && name && <View style={[a.mx_lg, a.py_md, a.px_md, a.rounded_lg, a.gap_sm, t.atoms.bg_selected]}>
           <AppText variant="headline">{_(msg`Listening with ${name}`)}</AppText>
           {!!listenAlongError && <AppText tone="secondary">{listenAlongError}</AppText>}
-          <AppButton label={_(msg`Stop listening along`)} onPress={stopListeningAlong} />
+          <View style={[a.flex_row, a.flex_wrap, a.gap_sm]}>
+            {!!listenAlongError && <AppButton label={_(msg`Retry`)} onPress={retryListeningAlong} />}
+            <AppButton label={_(msg`Stop listening along`)} onPress={stopListeningAlong} />
+          </View>
         </View>}
         {!connection && <View style={[a.px_20, a.gap_sm, a.py_md]}>
           <AppText tone="secondary">{_(msg`Connect a music source to listen along with your friends.`)}</AppText>
