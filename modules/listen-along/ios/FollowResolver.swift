@@ -33,17 +33,25 @@ import CryptoKit
     let a = recording(item["recordingMbId"])
     let b = recording(track["recordingMbId"] ?? track["musicBrainzId"])
     if let a, let b, a != b { return nil }
-    let left = normalize(item["trackName"]) + " " + normalize(item["releaseName"])
-    let right = normalize(track["title"]) + " " + normalize(track["album"])
-    guard versions(left) == versions(right) else { return nil }
+    let title = normalize(item["trackName"]), album = normalize(item["releaseName"])
+    let trackTitle = normalize(track["title"]), trackAlbum = normalize(track["album"])
+    if !album.isEmpty && !trackAlbum.isEmpty {
+      guard versions(title + " " + album) == versions(trackTitle + " " + trackAlbum) else { return nil }
+    } else {
+      guard versions(title) == versions(trackTitle) else { return nil }
+    }
     let x = codes(item["isrc"]), y = codes(track["isrc"])
     if !x.isEmpty && !y.isEmpty { return x.isDisjoint(with: y) ? nil : 100 }
     if let a, a == b { return 100 }
     let artist = (item["artists"] as? [[String: Any]] ?? []).compactMap { $0["artistName"] as? String }.joined(separator: ", ")
-    guard let aDuration, let bDuration, aDuration > 0, bDuration > 0, abs(aDuration - bDuration) <= 2,
-          normalize(item["trackName"]) == normalize(track["title"]), !artist.isEmpty, normalize(artist) == normalize(track["artist"]),
-          !normalize(item["releaseName"]).isEmpty, normalize(item["releaseName"]) == normalize(track["album"]) else { return nil }
-    return 70
+    let credits = (track["artists"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.joined(separator: ", ")
+    guard !title.isEmpty, title == trackTitle, !artist.isEmpty,
+          normalize(artist) == normalize(track["artist"]) || normalize(artist) == normalize(credits),
+          album.isEmpty || album == trackAlbum else { return nil }
+    if let aDuration, aDuration > 0 {
+      guard let bDuration, bDuration > 0, abs(aDuration - bDuration) <= 2 else { return nil }
+    }
+    return !album.isEmpty && (aDuration ?? 0) > 0 ? 70 : 60
   }
   private func url(_ server: [String: Any], _ endpoint: String, _ parameters: [String: String]) -> URL? {
     guard let base = server["server"] as? String, var url = URLComponents(string: base + "/rest/" + endpoint + ".view") else { return nil }
@@ -107,7 +115,7 @@ import CryptoKit
       }
     }
     // Distinct exact tag matches without identifier evidence are ambiguous.
-    let identifiers = Set(candidates.filter { $0.confidence == 70 }.compactMap { $0.track["id"] as? String })
+    let identifiers = Set(candidates.compactMap { $0.track["id"] as? String })
     if candidates.contains(where: { $0.confidence == 100 }) { return candidates.filter { $0.confidence == 100 } }
     return identifiers.count > 1 ? [] : candidates
   }
@@ -151,15 +159,24 @@ import CryptoKit
       }
     }
     guard !Task.isCancelled else { return [] }
+    let artist = (item["artists"] as? [[String: Any]] ?? []).compactMap { $0["artistName"] as? String }.joined(separator: " ")
+    let term = [title, artist].filter { !$0.isEmpty }.joined(separator: " ")
     if config["appleCatalog"] as? Bool == true {
-      var request = MusicCatalogSearchRequest(term: title, types: [Song.self])
+      var request = MusicCatalogSearchRequest(term: term, types: [Song.self])
       request.limit = 25
       if let result = try? await request.response() {
         for song in result.songs { appendSong(song, library: false) }
       }
+      if candidates.isEmpty && term != title && !Task.isCancelled {
+        request = MusicCatalogSearchRequest(term: title, types: [Song.self])
+        request.limit = 25
+        if let result = try? await request.response() {
+          for song in result.songs { appendSong(song, library: false) }
+        }
+      }
     } else if MPMediaLibrary.authorizationStatus() == .authorized {
       var url = URLComponents(string: "https://itunes.apple.com/search")!
-      url.queryItems = [.init(name: "term", value: title), .init(name: "entity", value: "song"), .init(name: "media", value: "music"), .init(name: "limit", value: "25"), .init(name: "country", value: Locale.current.regionCode ?? "US")]
+      url.queryItems = [.init(name: "term", value: term), .init(name: "entity", value: "song"), .init(name: "media", value: "music"), .init(name: "limit", value: "25"), .init(name: "country", value: Locale.current.regionCode ?? "US")]
       if let endpoint = url.url, let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: endpoint, timeoutInterval: 8)),
          let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
         for result in body["results"] as? [[String: Any]] ?? [] {
@@ -202,7 +219,24 @@ import CryptoKit
       return batches.sorted { $0.0 < $1.0 }.flatMap { $0.1 }
     }
     try Task.checkCancellation()
-    return result.enumerated().sorted { lhs, rhs in
+    var eligible = result
+    if result.contains(where: { $0.confidence == 60 }) {
+      let stronger = result.filter { $0.confidence > 60 }
+      if !stronger.isEmpty {
+        eligible = stronger
+      } else if let first = result.first {
+        // Incomplete tags must identify the same edition across all enabled sources.
+        let recordingIDs = Set(result.compactMap { recording($0.track["recordingMbId"] ?? $0.track["musicBrainzId"]) })
+        let isrcs = result.map { codes($0.track["isrc"]) }.filter { !$0.isEmpty }
+        guard recordingIDs.count <= 1,
+              isrcs.first.map({ first in !isrcs.reduce(first, { $0.intersection($1) }).isEmpty }) ?? true,
+              result.allSatisfy({ candidate in
+                normalize(candidate.track["album"]) == normalize(first.track["album"]) &&
+                  abs((candidate.duration ?? 0) - (first.duration ?? 0)) <= 2
+              }) else { return [] }
+      }
+    }
+    return eligible.enumerated().sorted { lhs, rhs in
       if lhs.element.priority != rhs.element.priority { return lhs.element.priority < rhs.element.priority }
       return lhs.offset < rhs.offset
     }.map(\.element)
