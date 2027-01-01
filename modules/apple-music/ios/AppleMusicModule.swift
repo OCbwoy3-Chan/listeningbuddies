@@ -29,6 +29,7 @@ public final class AppleMusicModule: Module {
   private var generation = 0
   private var hasQueuedMusic = false
   private var usesStorePlayer = false
+  private var usesDeviceLibrary = false
   @MainActor private var storePlayer: MPMusicPlayerController { .applicationQueuePlayer }
   private var isLoading = false
   private var wantsPlayback = false
@@ -99,12 +100,25 @@ public final class AppleMusicModule: Module {
       }
     }
     AsyncFunction("localLibrary") { (kind: String, id: String?, relation: String?, term: String?, offset: Int, limit: Int, promise: Promise) -> Void in
-      Task {
+      Task { @MainActor in
         do {
           try self.requireAuthorization()
-          let items = try await LocalMusicLibrary.query(kind: kind, id: id, relation: relation, term: term, offset: offset, limit: limit)
+          let items: [LocalMusicLibrary.Resource]
+          if id?.hasPrefix("media:") == true || (id == nil && self.usesDeviceLibrary) {
+            items = DeviceMusicLibrary.query(kind: kind, id: id, relation: relation, term: term, offset: offset, limit: limit)
+          } else {
+            items = try await LocalMusicLibrary.query(kind: kind, id: id, relation: relation, term: term, offset: offset, limit: limit)
+          }
           let data = try JSONSerialization.data(withJSONObject: items)
           promise.resolve(String(decoding: data, as: UTF8.self))
+        } catch { promise.reject(error) }
+      }
+    }
+    AsyncFunction("artwork") { (id: String, size: Int, promise: Promise) -> Void in
+      Task { @MainActor in
+        do {
+          try self.requireAuthorization()
+          promise.resolve(try DeviceMusicLibrary.artwork(id: id, size: size))
         } catch { promise.reject(error) }
       }
     }
@@ -241,8 +255,11 @@ public final class AppleMusicModule: Module {
       var request = MusicLibraryRequest<Song>()
       request.limit = 1
       _ = try await request.response()
+      usesDeviceLibrary = false
       status["libraryAvailable"] = true
     } catch {
+      usesDeviceLibrary = MPMediaLibrary.authorizationStatus() == .authorized
+      status["libraryAvailable"] = usesDeviceLibrary
       status["libraryDiagnostic"] = (error as NSError).localizedDescription
     }
     do {
@@ -343,14 +360,20 @@ public final class AppleMusicModule: Module {
     isLoading = true
     wantsPlayback = autoplay
     do {
-      if let storeDuration {
-        guard UInt64(id) != nil, MPMediaLibrary.authorizationStatus() == .authorized else {
+      if storeDuration != nil || (library && id.hasPrefix("media:")) {
+        guard MPMediaLibrary.authorizationStatus() == .authorized else {
           throw AppleMusicBridgeError.unauthorized
         }
         usesStorePlayer = true
         hasQueuedMusic = true
         let player = storePlayer
-        player.setQueue(with: [id])
+        if library {
+          guard let item = DeviceMusicLibrary.item(id: id) else { throw AppleMusicBridgeError.missingSong }
+          player.setQueue(with: MPMediaItemCollection(items: [item]))
+        } else {
+          guard UInt64(id) != nil else { throw AppleMusicBridgeError.missingSong }
+          player.setQueue(with: [id])
+        }
         player.repeatMode = .none
         player.shuffleMode = .off
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -360,7 +383,7 @@ public final class AppleMusicModule: Module {
           }
         }
         guard requestGeneration == generation else { throw AppleMusicBridgeError.superseded }
-        duration = player.nowPlayingItem?.playbackDuration ?? max(0, storeDuration)
+        duration = player.nowPlayingItem?.playbackDuration ?? max(0, storeDuration ?? 0)
         loadedID = id
         if position.isFinite {
           player.currentPlaybackTime = max(0, duration > 0 ? min(position, duration) : position)

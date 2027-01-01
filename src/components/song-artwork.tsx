@@ -7,6 +7,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { atoms as a, useTheme } from '@/alf';
 import { useConnection } from '@/music/connection-provider';
+import { appleArtworkRef, isAppleArtworkRef, resolveAppleArtwork } from '@/music/apple-artwork';
 import { resolveRecording } from '@/music/recordings';
 import type { NavidromeSong } from '@/music/navidrome';
 import { getArtworkUrl } from '@/music/navidrome';
@@ -21,14 +22,29 @@ export function SongArtwork({ song, coverArt, fallbackUri, size = 48, radius = 8
   const [failedGroup, setFailedGroup] = useState<string>();
   const { connection } = useConnection();
   const requestedSize = size > 200 ? 800 : size > 100 ? 400 : 200;
-  const localArtwork = connection && coverArt ? getArtworkUrl(connection, coverArt, requestedSize) : undefined;
+  const source = coverArt ?? song?.coverArt;
+  const directArtwork = connection && source ? getArtworkUrl(connection, source, requestedSize) : undefined;
+  const artworkRef = isAppleArtworkRef(source) ? source : (!directArtwork || directArtwork === failedArtwork) && song
+    ? appleArtworkRef(song.artist, song.album) : undefined;
+  const appleArtwork = useQuery({
+    queryKey: ['apple-artwork', artworkRef, requestedSize],
+    queryFn: ({ signal }) => resolveAppleArtwork(artworkRef!, requestedSize, signal),
+    enabled: !!artworkRef, staleTime: 3600000, retry: false,
+  });
+  const localArtwork = appleArtwork.data ?? directArtwork;
   const enriched = useQuery({
     queryKey: ['navidrome', connection?.salt, 'artwork-enrichment', song?.id],
     queryFn: () => resolveRecording(connection!, { ...song!, coverArt: undefined }, true),
-    enabled: !!connection?.library && !!song && (!localArtwork || localArtwork === failedArtwork),
+    enabled: !!connection?.library && !!song && !appleArtwork.isFetching && (!localArtwork || localArtwork === failedArtwork),
     staleTime: 3600000, retry: false,
   });
-  const enrichedArtwork = connection && enriched.data?.coverArt ? getArtworkUrl(connection, enriched.data.coverArt, requestedSize) : undefined;
+  const enrichedRef = enriched.data?.coverArt;
+  const enrichedAppleArtwork = useQuery({
+    queryKey: ['apple-artwork', enrichedRef, requestedSize],
+    queryFn: ({ signal }) => resolveAppleArtwork(enrichedRef!, requestedSize, signal),
+    enabled: isAppleArtworkRef(enrichedRef), staleTime: 3600000, retry: false,
+  });
+  const enrichedArtwork = enrichedAppleArtwork.data ?? (connection && enrichedRef ? getArtworkUrl(connection, enrichedRef, requestedSize) : undefined);
   fallbackUri ??= enrichedArtwork;
   const releaseId = fallbackUri?.match(/^https:\/\/coverartarchive\.org\/release\/([\da-f-]{36})\/front-\d+$/i)?.[1];
   const group = useQuery({

@@ -7,6 +7,7 @@ import { clearArtworkColors } from './artwork-colors';
 
 let store: MMKV | undefined;
 const cache = () => store ??= createMMKV({ id: 'listeningbuddies.recordings' });
+const appleArtwork = () => new Directory(Paths.cache, 'apple-artwork-v1');
 const playback = () => new Directory(Paths.cache, 'playback-music-v1');
 const pending = new Map<string, Promise<unknown>>();
 const memory = new Map<string, { value: unknown; expires: number }>();
@@ -62,7 +63,8 @@ export async function lookup<T>(key: string, fetchValue: () => Promise<T | null>
 
 export async function musicCacheBytes() {
   const directory = playback();
-  return (directory.exists ? directory.size ?? 0 : 0) + (cache().length ? cache().byteSize : 0);
+  const artwork = appleArtwork();
+  return (directory.exists ? directory.size ?? 0 : 0) + (artwork.exists ? artwork.size ?? 0 : 0) + (cache().length ? cache().byteSize : 0);
 }
 
 export async function clearMusicCaches() {
@@ -76,5 +78,7 @@ export async function clearMusicCaches() {
   for (const key of storage.getAllKeys()) if (key.startsWith('home.mix.')) storage.remove(key);
   const directory = playback();
   if (directory.exists) directory.delete();
+  const artwork = appleArtwork();
+  if (artwork.exists) artwork.delete();
   await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache()]);
 }

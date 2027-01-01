@@ -1,4 +1,4 @@
-import { appleByIsrc, appleSearch, appleSong } from './apple-catalog';
+import { appleByIsrc, appleSearch, appleSong, storeCountry } from './apple-catalog';
 import { lookup } from './music-cache';
 import { mbid, musicBrainzJson } from './musicbrainz';
 import { availableCopies, copiesOf, digest, isApple, provider, withSource } from './sources';
@@ -104,8 +104,12 @@ async function catalogMatch(c: Connection, song: Song, signal: AbortSignal) {
     const results = await appleSearch(library, song.title, true, signal);
     const saved = bestMatch(song, results.song ?? []);
     if (saved || signal.aborted) return saved;
-    const matches = await appleSearch(library, song.title + ' ' + song.artist, false, signal);
-    return bestMatch(song, matches.song ?? []);
+    const key = 'itunes:recording:' + storeCountry() + ':' + fingerprint(song);
+    const known = await lookup<Song>(key, async () => {
+      const matches = await appleSearch(library, song.title + ' ' + song.artist, false, signal);
+      return bestMatch(song, matches.song ?? []) ?? null;
+    }, signal);
+    return !signal.aborted ? known ?? undefined : undefined;
   }
   const storefront = await (library.storefront ??= (await import('./apple-music')).appleMusic.storefront().catch(error => {
     library.storefront = undefined;

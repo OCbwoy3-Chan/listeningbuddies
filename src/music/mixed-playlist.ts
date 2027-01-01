@@ -1,7 +1,7 @@
 import { createAudioPlayer, type AudioPlayer, type AudioPlaylistStatus, type AudioMetadata } from 'expo-audio';
 
 import { appleMusic, type AppleMusicEvent } from './apple-music';
-import { localDownloadUri } from './downloads';
+import { localDownloadUri, playbackUri } from './downloads';
 import { getArtworkUrl, type NavidromeConnection as Connection, type NavidromeSong as Song } from './navidrome';
 import { linkCopies, resolveRecording, sameRecording } from './recordings';
 import { availableCopies, isApple, provider, rawId, serverFor } from './sources';
@@ -197,7 +197,13 @@ export class MixedPlaylist {
     this.prefetchResolution?.abort();
     const controller = new AbortController();
     this.prefetchResolution = controller;
-    void resolveRecording(this.connection, next, false, controller.signal).catch(() => {});
+    const connection = this.connection;
+    void resolveRecording(connection, next, false, controller.signal).then(async resolved => {
+      if (controller.signal.aborted) return;
+      const copy = availableCopies(connection, resolved)[0];
+      if (!copy || isApple(copy.id)) return;
+      await playbackUri(serverFor(connection, copy.id), { ...copy, id: rawId(copy.id) });
+    }).catch(() => {});
   }
 
   private finish() {
@@ -222,7 +228,7 @@ export class MixedPlaylist {
   play() {
     this.wantsPlay = true;
     const retry = this.fallback;
-    if (retry && !this.playing) this.watch(retry, true);
+    if (retry && !this.playing && (this.native || this.appleId)) this.watch(retry, true);
     if (this.native && this.resumePosition === undefined) this.native.play();
     else if (this.appleId) void appleMusic.play().catch(() => { if (this.fallback === retry) retry?.(); });
   }
@@ -315,11 +321,17 @@ export class MixedPlaylist {
         });
       };
       this.fallback = retry;
-      this.watch(retry, true);
       try {
         if (choice.uri) {
-          this.loadAudio(choice.uri, song, position, retry);
+          const copy = choice.copy;
+          const uri = choice.uri.startsWith('file:') ? choice.uri
+            : await playbackUri(serverFor(this.connection, copy.id), { ...copy, id: rawId(copy.id) });
+          if (run !== this.revision || this.fallback !== retry) return;
+          if (!uri) throw new Error('Could not cache song for playback');
+          this.watch(retry, true);
+          this.loadAudio(uri, song, this.currentTime, retry);
         } else {
+          this.watch(retry, true);
           const copy = choice.copy;
           this.appleId = copy.libraryId ?? copy.catalogId ?? rawId(copy.id);
           const autoplay = this.wantsPlay;
@@ -383,7 +395,7 @@ export class MixedPlaylist {
         duration: status.duration || this.duration, currentTime: status.isLoaded ? status.currentTime : this.currentTime });
     });
     player.setActiveForLockScreen(true, { title: song.title, albumTitle: song.album, artist: song.artist,
-      artworkUrl: song.coverArt ? getArtworkUrl(this.connection, song.coverArt, 400) : undefined });
+      artworkUrl: song.coverArt ? getArtworkUrl(this.connection, song.coverArt, 400) : undefined }, { isLiveStream: false });
     void appleMusic.setTransport(true).catch(() => {});
     void appleMusic.setFavorite(true, !!song.starred).catch(() => {});
     if (this.wantsPlay && this.resumePosition === undefined) player.play();

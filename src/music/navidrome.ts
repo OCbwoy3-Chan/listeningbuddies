@@ -135,7 +135,11 @@ export async function getArtist(c: Connection, id: string, signal?: AbortSignal)
 }
 export async function getTopSongs(c: Connection, artist: string, signal?: AbortSignal) {
   const groups = await fromSources(c, async (server, id) => scope(id, await api.getTopSongs(server, artist, signal)),
-    async library => (await appleSearch(library, artist, true, signal)).song?.filter(item => normalize(item.artist) === normalize(artist)) ?? []);
+    async library => {
+      const saved = (await appleSearch(library, artist, true, signal)).song ?? [];
+      const catalog = (await appleSearch(library, artist, false, signal).catch(() => ({} as SearchResults))).song ?? [];
+      return [...saved, ...catalog].filter(item => normalize(item.artist) === normalize(artist));
+    });
   return mergeSongs(groups.flat()).slice(0, 10);
 }
 export async function getSimilarSongs(c: Connection, id: string, signal?: AbortSignal) {

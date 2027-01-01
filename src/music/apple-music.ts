@@ -31,6 +31,7 @@ type AppleMusicNativeModule = {
   storefront(): Promise<string>;
   get(path: string): Promise<string>;
   localLibrary(kind: string, id: string | null, relation: string | null, term: string | null, offset: number, limit: number): Promise<string>;
+  artwork(id: string, size: number): Promise<string | null>;
   addToLibrary(id: string): Promise<void>;
   load(id: string, library: boolean, position: number, autoplay: boolean): Promise<void>;
   loadStore(id: string, position: number, autoplay: boolean, duration: number): Promise<void>;
@@ -77,6 +78,7 @@ export const appleMusic = {
   async localLibrary<T>(kind: string, id: string | null = null, relation: string | null = null, term: string | null = null, offset = 0, limit = 50): Promise<T[]> {
     return JSON.parse(await native().localLibrary(kind, id, relation, term, offset, limit));
   },
+  async artwork(id: string, size: number) { return native().artwork(id, size); },
   async addToLibrary(id: string) { return native().addToLibrary(id); },
   async load(id: string, library: boolean, position: number, autoplay: boolean) {
     return native().load(id, library, position, autoplay);

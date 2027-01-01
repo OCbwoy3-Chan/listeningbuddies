@@ -172,7 +172,10 @@ export async function playbackUri(connection: NavidromeConnection, song: Navidro
       }
       if (!nativeDownloadsSupported) return undefined;
       recentlyCached.set(key, Date.now());
-      await downloadSong(connection, song, new AbortController().signal, undefined, true);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 120000);
+      try { await downloadSong(connection, song, controller.signal, undefined, true); }
+      finally { clearTimeout(timeout); }
       const record = await readRecord(connection, song.id, true);
       const { directory, File } = await getFiles(connection, true);
       // Keep a small rolling cache and leave in-flight downloads alone.
