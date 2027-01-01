@@ -5,9 +5,11 @@ export type AppleMusicStatus = {
   authorized: boolean;
   canPlay: boolean;
   apiAvailable: boolean;
+  libraryAvailable?: boolean;
+  libraryDiagnostic?: string;
   subscriptionAvailable?: boolean;
   state: 'notDetermined' | 'permissionDenied' | 'permissionRestricted' | 'unavailable'
-    | 'ready' | 'subscriptionUnavailable' | 'networkError' | 'apiError';
+    | 'ready' | 'subscriptionUnavailable' | 'networkError' | 'apiError' | 'libraryOnly';
   bundleId?: string;
   stage?: 'storefront' | 'subscription';
   diagnostic?: string;
@@ -27,6 +29,7 @@ type AppleMusicNativeModule = {
   authorize(): Promise<AppleMusicStatus>;
   storefront(): Promise<string>;
   get(path: string): Promise<string>;
+  localLibrary(kind: string, id: string | null, relation: string | null, term: string | null, offset: number, limit: number): Promise<string>;
   addToLibrary(id: string): Promise<void>;
   load(id: string, library: boolean, position: number, autoplay: boolean): Promise<void>;
   play(): Promise<void>;
@@ -68,6 +71,9 @@ export const appleMusic = {
   async storefront() { return native().storefront(); },
   async get<T = ReturnType<typeof JSON.parse>>(path: string): Promise<T> {
     return JSON.parse(await native().get(path));
+  },
+  async localLibrary<T>(kind: string, id: string | null = null, relation: string | null = null, term: string | null = null, offset = 0, limit = 50): Promise<T[]> {
+    return JSON.parse(await native().localLibrary(kind, id, relation, term, offset, limit));
   },
   async addToLibrary(id: string) { return native().addToLibrary(id); },
   async load(id: string, library: boolean, position: number, autoplay: boolean) {

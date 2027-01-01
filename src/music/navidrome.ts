@@ -66,17 +66,17 @@ function paged<T>(groups: T[][], items: T[], limit: number) {
   return Object.assign(items, { more: groups.some(group => group.length >= limit) });
 }
 export async function getSongs(c: Connection, offset: number, signal?: AbortSignal) {
-  const groups = await fromSources(c, async (s, id) => scope(id, await api.getSongs(s, offset, signal)), () => appleSongs(offset, signal));
+  const groups = await fromSources(c, async (s, id) => scope(id, await api.getSongs(s, offset, signal)), library => appleSongs(library, offset, signal));
   return paged(groups, mergeSongs(groups.flat()).map(withFavorite), api.pageSize);
 }
 
 export async function getAlbums(c: Connection, type: 'newest' | 'alphabeticalByName' | 'byGenre', offset: number, signal?: AbortSignal, genre?: string, limit = api.pageSize) {
   const groups = await fromSources(c, async (s, id) => scope(id, await api.getAlbums(s, type, offset, signal, genre, limit)),
-    type === 'byGenre' ? undefined : () => appleAlbums(offset, limit, signal));
+    type === 'byGenre' ? undefined : library => appleAlbums(library, offset, limit, signal));
   return paged(groups, mergeAlbums(groups.flat()), limit);
 }
 export async function getArtists(c: Connection, signal?: AbortSignal) {
-  return mergeArtists((await fromSources(c, async (s, id) => scope(id, await api.getArtists(s, signal)), () => appleArtists(signal))).flat())
+  return mergeArtists((await fromSources(c, async (s, id) => scope(id, await api.getArtists(s, signal)), library => appleArtists(library, signal))).flat())
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 export async function getGenres(c: Connection, signal?: AbortSignal) {
@@ -90,7 +90,8 @@ export async function searchLibrary(c: Connection, query: string, signal?: Abort
     const result = await api.searchLibrary(server, query, signal);
     return { song: scope(id, result.song ?? []), album: scope(id, result.album ?? []), artist: scope(id, result.artist ?? []) };
   });
-  if (library.apple) jobs.push(appleSearch(library, query, true, signal), appleSearch(library, query, false, signal));
+  if (library.apple) jobs.push(appleSearch(library, query, true, signal));
+  if (library.appleCatalog) jobs.push(appleSearch(library, query, false, signal));
   const results = await collect(jobs);
   return {
     song: mergeSongs(results.flatMap(result => result.song ?? [])).map(withFavorite),
@@ -152,7 +153,7 @@ export async function getPlaylists(c: Connection, signal?: AbortSignal) {
   return (await fromSources<Playlist>(c, async (s, id) => (await api.getPlaylists(s, signal)).map(list => ({
     ...list, id: id ? scoped(id, list.id) : list.id, editable: !list.owner || list.owner === s.username,
     coverArt: id && list.coverArt ? scoped(id, list.coverArt) : list.coverArt,
-  })), () => applePlaylists(signal))).flat();
+  })), library => applePlaylists(library, signal))).flat();
 }
 export async function getPlaylist(c: Connection, id: string, signal?: AbortSignal): Promise<Playlist> {
   if (isApple(id) && c.library?.apple) return applePlaylist(c.library, id, signal);

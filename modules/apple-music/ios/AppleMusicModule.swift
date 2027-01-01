@@ -96,6 +96,16 @@ public final class AppleMusicModule: Module {
         } catch { promise.reject(error) }
       }
     }
+    AsyncFunction("localLibrary") { (kind: String, id: String?, relation: String?, term: String?, offset: Int, limit: Int, promise: Promise) -> Void in
+      Task {
+        do {
+          try self.requireAuthorization()
+          let items = try await LocalMusicLibrary.query(kind: kind, id: id, relation: relation, term: term, offset: offset, limit: limit)
+          let data = try JSONSerialization.data(withJSONObject: items)
+          promise.resolve(String(decoding: data, as: UTF8.self))
+        } catch { promise.reject(error) }
+      }
+    }
     AsyncFunction("addToLibrary") { (id: String, promise: Promise) -> Void in
       Task {
         do {
@@ -201,6 +211,7 @@ public final class AppleMusicModule: Module {
       "authorized": authorization == .authorized,
       "canPlay": false,
       "apiAvailable": false,
+      "libraryAvailable": false,
       "bundleId": Bundle.main.bundleIdentifier ?? "unknown"
     ]
     switch authorization {
@@ -212,6 +223,14 @@ public final class AppleMusicModule: Module {
     }
     guard authorization == .authorized else { return status }
 
+    do {
+      var request = MusicLibraryRequest<Song>()
+      request.limit = 1
+      _ = try await request.response()
+      status["libraryAvailable"] = true
+    } catch {
+      status["libraryDiagnostic"] = (error as NSError).localizedDescription
+    }
     do {
       let subscription = try await MusicSubscription.current
       status["subscriptionAvailable"] = subscription.canPlayCatalogContent
@@ -227,19 +246,27 @@ public final class AppleMusicModule: Module {
       var request = URLRequest(url: url, timeoutInterval: 10)
       request.httpMethod = "GET"
       let response = try await MusicDataRequest(urlRequest: request).response()
-      guard response.urlResponse.statusCode == 200 else {
+      if response.urlResponse.statusCode == 200 {
+        status["apiAvailable"] = true
+        if let canPlay = status["subscriptionAvailable"] as? Bool {
+          status["canPlay"] = canPlay
+          status["state"] = canPlay ? "ready" : "subscriptionUnavailable"
+        }
+      } else {
         status["state"] = "apiError"
         status["stage"] = "storefront"
         status["diagnostic"] = "HTTP \(response.urlResponse.statusCode)"
-        return status
-      }
-      status["apiAvailable"] = true
-      if let canPlay = status["subscriptionAvailable"] as? Bool {
-        status["canPlay"] = canPlay
-        status["state"] = canPlay ? "ready" : "subscriptionUnavailable"
       }
     } catch {
       recordStatusError(error, stage: "storefront", status: &status)
+    }
+    if status["authorized"] as? Bool == true,
+       status["libraryAvailable"] as? Bool == true,
+       status["apiAvailable"] as? Bool != true {
+      status["state"] = "libraryOnly"
+      // Saved library items can include purchased, synced, and subscription tracks.
+      // Whether a specific item can play is determined by the native player.
+      status["canPlay"] = true
     }
     return status
   }

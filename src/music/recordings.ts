@@ -100,6 +100,10 @@ async function brainz(song: Song, signal: AbortSignal) {
 
 async function catalogMatch(c: Connection, song: Song, signal: AbortSignal) {
   const library = c.library!;
+  if (!library.appleCatalog) {
+    const results = await appleSearch(library, song.title, true, signal);
+    return bestMatch(song, results.song ?? []);
+  }
   const storefront = await (library.storefront ??= (await import('./apple-music')).appleMusic.storefront().catch(error => {
     library.storefront = undefined;
     throw error;

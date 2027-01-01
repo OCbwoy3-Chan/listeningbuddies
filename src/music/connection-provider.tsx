@@ -86,10 +86,11 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
   const appleCheck = useRef(0);
   const multiSource = Platform.OS === 'ios';
   const appleActive = registry.appleEnabled && !registry.disabledSources.includes('apple');
-  const apple = multiSource && appleActive && appleStatus?.apiAvailable === true;
+  const apple = multiSource && appleActive && (appleStatus?.apiAvailable === true || appleStatus?.libraryAvailable === true && appleStatus.authorized);
+  const appleCatalog = apple && appleStatus?.apiAvailable === true;
   const connection = useMemo(() => multiSource
-    ? createLibraryConnection(registry.servers.filter(server => !registry.disabledSources.includes(sourceId(server))), apple, registry.priority, registry.enrichment, registry.account)
-    : registry.servers[0] ?? null, [multiSource, registry.servers, registry.disabledSources, apple, registry.priority, registry.enrichment, registry.account]);
+    ? createLibraryConnection(registry.servers.filter(server => !registry.disabledSources.includes(sourceId(server))), apple, registry.priority, registry.enrichment, registry.account, appleCatalog)
+    : registry.servers[0] ?? null, [multiSource, registry.servers, registry.disabledSources, apple, registry.priority, registry.enrichment, registry.account, appleCatalog]);
 
   useEffect(() => {
     let active = true;
@@ -206,7 +207,7 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
       if (enabled) {
         const status = await appleMusic.authorize();
         setAppleStatus(status);
-        if (!status.apiAvailable) return;
+        if (!status.authorized || (!status.apiAvailable && !status.libraryAvailable)) return;
       }
       await save({ ...registry, appleEnabled: enabled, disabledSources: registry.disabledSources.filter(id => id !== 'apple') });
       if (!enabled) setAppleStatus(null);

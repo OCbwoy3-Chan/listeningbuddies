@@ -149,6 +149,7 @@ export function MusicSourceSettings() {
     if (appleEnabled && !sourceEnabled('apple')) return _(msg`Disabled`);
     switch (appleStatus?.state) {
       case 'ready': return _(msg`Authorized`);
+      case 'libraryOnly': return _(msg`Sync Library only`);
       case 'subscriptionUnavailable': return _(msg`Playback subscription unavailable`);
       case 'permissionDenied': return _(msg`Apple Music access denied`);
       case 'permissionRestricted': return _(msg`Apple Music access restricted`);
@@ -168,6 +169,8 @@ export function MusicSourceSettings() {
       details.push(_(msg`Playback subscription unavailable`));
     }
     if (appleStatus?.diagnostic) details.push(appleStatus.diagnostic);
+    if (appleStatus?.libraryDiagnostic) details.push(appleStatus.libraryDiagnostic);
+    if (appleStatus?.state === 'libraryOnly') details.push(_(msg`Your saved music is available through the device library. Full catalog access requires MusicKit App Service authorization.`));
     if (appleStatus?.state === 'apiError' && appleStatus.stage !== 'subscription') {
       details.push(_(msg`Verify that MusicKit is enabled for the installed app’s bundle identifier in the Apple Developer portal. Sideloading can change this identifier.`));
     }

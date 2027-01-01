@@ -42,7 +42,7 @@ export function useSourceActions() {
           });
         }).catch(() => Alert.alert('Could not find playback sources'));
       }},
-      ...(apple && !song.libraryId ? [{ label: 'Add to Apple Music Library', icon: 'plus' as const, onPress: () => {
+      ...(apple && connection.library.appleCatalog && !song.libraryId ? [{ label: 'Add to Apple Music Library', icon: 'plus' as const, onPress: () => {
         void resolveRecording(connection, song).then(async resolved => {
           if (!resolved.catalogId) throw new Error('No matching Apple Music recording');
           await appleMusic.addToLibrary(resolved.catalogId);
