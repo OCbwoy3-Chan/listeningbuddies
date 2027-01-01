@@ -12,6 +12,7 @@ type Registry = {
   account?: [string, string];
   servers: NavidromeConnection[];
   appleEnabled: boolean;
+  disabledSources: string[];
   priority: string[];
   enrichment: EnrichmentSource[];
 };
@@ -23,6 +24,7 @@ type ConnectionContextValue = {
   appleEnabled: boolean;
   appleCanPlay: boolean;
   appleStatus: AppleMusicStatus | null;
+  disabledSources: string[];
   priority: string[];
   enrichment: EnrichmentSource[];
   loading: boolean;
@@ -31,6 +33,7 @@ type ConnectionContextValue = {
   reconnect: (id: string) => Promise<void>;
   disconnect: (id?: string) => Promise<void>;
   setAppleEnabled: (enabled: boolean) => Promise<void>;
+  setSourceEnabled: (id: string, enabled: boolean) => Promise<void>;
   setPriority: (priority: string[]) => Promise<void>;
   setEnrichment: (priority: EnrichmentSource[]) => Promise<void>;
 };
@@ -39,7 +42,7 @@ const ConnectionContext = createContext<ConnectionContextValue | null>(null);
 const storageKey = 'connection';
 const registryKey = 'connections';
 const defaultEnrichment: EnrichmentSource[] = ['apple', 'musicbrainz'];
-const emptyRegistry: Registry = { servers: [], appleEnabled: false, priority: [], enrichment: defaultEnrichment };
+const emptyRegistry: Registry = { servers: [], appleEnabled: false, disabledSources: [], priority: [], enrichment: defaultEnrichment };
 let storage: Promise<MMKV> | undefined;
 
 function getStorage() {
@@ -62,6 +65,7 @@ function normalizeRegistry(registry: Registry): Registry {
   return {
     ...registry,
     account: registry.account ?? (registry.servers[0] ? [registry.servers[0].server, registry.servers[0].username] : registry.appleEnabled ? ['apple-music', ''] : undefined),
+    disabledSources: [...new Set(registry.disabledSources.filter(id => available.includes(id)))],
     priority: ordered(registry.priority, available),
     enrichment: ordered(registry.enrichment, defaultEnrichment),
   };
@@ -81,10 +85,11 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
   const appleEnabledRef = useRef(false);
   const appleCheck = useRef(0);
   const multiSource = Platform.OS === 'ios';
-  const apple = multiSource && registry.appleEnabled && appleStatus?.apiAvailable === true;
+  const appleActive = registry.appleEnabled && !registry.disabledSources.includes('apple');
+  const apple = multiSource && appleActive && appleStatus?.apiAvailable === true;
   const connection = useMemo(() => multiSource
-    ? createLibraryConnection(registry.servers, apple, registry.priority, registry.enrichment, registry.account)
-    : registry.servers[0] ?? null, [multiSource, registry.servers, apple, registry.priority, registry.enrichment, registry.account]);
+    ? createLibraryConnection(registry.servers.filter(server => !registry.disabledSources.includes(sourceId(server))), apple, registry.priority, registry.enrichment, registry.account)
+    : registry.servers[0] ?? null, [multiSource, registry.servers, registry.disabledSources, apple, registry.priority, registry.enrichment, registry.account]);
 
   useEffect(() => {
     let active = true;
@@ -107,6 +112,7 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
             account: Array.isArray(parsed.account) && parsed.account.length === 2 && parsed.account.every(value => typeof value === 'string') ? parsed.account : undefined,
             servers: (parsed.servers ?? []).filter(validConnection),
             appleEnabled: parsed.appleEnabled === true,
+            disabledSources: Array.isArray(parsed.disabledSources) ? parsed.disabledSources.filter(id => typeof id === 'string') : [],
             priority: parsed.priority ?? [],
             enrichment: parsed.enrichment ?? defaultEnrichment,
           });
@@ -114,13 +120,12 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
           const legacy = mmkv.getString(storageKey);
           const value = legacy ? JSON.parse(legacy) as NavidromeConnection : null;
           if (validConnection(value)) next = normalizeRegistry({ ...emptyRegistry, servers: [value] });
-          if (multiSource) mmkv.set(registryKey, JSON.stringify(next));
         }
         if (multiSource) mmkv.set(registryKey, JSON.stringify(next));
         if (active) {
-          appleEnabledRef.current = next.appleEnabled;
+          appleEnabledRef.current = next.appleEnabled && !next.disabledSources.includes('apple');
           setRegistry(next);
-          if (next.appleEnabled) void refreshAppleStatus();
+          if (appleEnabledRef.current) void refreshAppleStatus();
         }
       } catch {
         // Allow reconnecting if the saved credentials cannot be read.
@@ -144,7 +149,7 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
       else mmkv.remove(storageKey);
     }
     await client.cancelQueries({ queryKey: ['navidrome'] });
-    appleEnabledRef.current = normalized.appleEnabled;
+    appleEnabledRef.current = normalized.appleEnabled && !normalized.disabledSources.includes('apple');
     setRegistry(normalized);
     void client.invalidateQueries({ queryKey: ['navidrome'] });
   }
@@ -174,7 +179,8 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
       const previousIndex = registry.servers.findIndex(item => sourceId(item) === (replaceId ?? id));
       servers.splice(previousIndex < 0 ? servers.length : previousIndex, 0, next);
       const priority = replaceId ? registry.priority.map(item => item === replaceId ? id : item) : registry.priority;
-      await save({ ...registry, servers, priority });
+      const disabledSources = replaceId ? registry.disabledSources.map(item => item === replaceId ? id : item) : registry.disabledSources;
+      await save({ ...registry, servers, priority, disabledSources });
     });
   }
 
@@ -202,8 +208,25 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
         setAppleStatus(status);
         if (!status.apiAvailable) return;
       }
-      await save({ ...registry, appleEnabled: enabled });
+      await save({ ...registry, appleEnabled: enabled, disabledSources: registry.disabledSources.filter(id => id !== 'apple') });
       if (!enabled) setAppleStatus(null);
+    });
+  }
+
+  async function setSourceEnabled(id: string, enabled: boolean) {
+    if (!multiSource || !registry.priority.includes(id)) return;
+    await operate(async () => {
+      const disabledSources = enabled
+        ? registry.disabledSources.filter(source => source !== id)
+        : [...registry.disabledSources, id];
+      if (id === 'apple') {
+        ++appleCheck.current;
+        if (enabled) {
+          const status = await appleMusic.status();
+          setAppleStatus(status);
+        }
+      }
+      await save({ ...registry, disabledSources });
     });
   }
 
@@ -217,8 +240,8 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
 
   return <ConnectionContext.Provider value={{
     connection, servers: registry.servers, apple, appleEnabled: registry.appleEnabled,
-    appleStatus, appleCanPlay: apple && appleStatus?.canPlay === true, priority: registry.priority, enrichment: registry.enrichment,
-    loading, busy, connect, disconnect, reconnect, setAppleEnabled, setPriority, setEnrichment,
+    appleStatus, disabledSources: registry.disabledSources, appleCanPlay: apple && appleStatus?.canPlay === true, priority: registry.priority, enrichment: registry.enrichment,
+    loading, busy, connect, disconnect, reconnect, setAppleEnabled, setSourceEnabled, setPriority, setEnrichment,
   }}>{children}</ConnectionContext.Provider>;
 }
 

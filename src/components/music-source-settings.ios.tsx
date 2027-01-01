@@ -1,5 +1,5 @@
-import { Button, Host, HStack, List, Menu, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { disabled, environment, font, foregroundStyle, listStyle, tint } from '@expo/ui/swift-ui/modifiers';
+import { Button, Host, HStack, List, Menu, Section, Spacer, Text, Toggle, VStack } from '@expo/ui/swift-ui';
+import { disabled, environment, font, foregroundStyle, labelsHidden, listStyle, tint } from '@expo/ui/swift-ui/modifiers';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -31,8 +31,8 @@ function Details({ title, subtitle }: { title: string; subtitle: string }) {
 export function MusicSourceSettings() {
   const { _ } = useLingui();
   const { palette } = useTheme();
-  const { servers, appleEnabled, appleStatus, priority, enrichment, loading, busy,
-    connect, reconnect, disconnect, setAppleEnabled, setPriority, setEnrichment } = useConnection();
+  const { servers, appleEnabled, appleStatus, disabledSources, priority, enrichment, loading, busy,
+    connect, reconnect, disconnect, setAppleEnabled, setSourceEnabled, setPriority, setEnrichment } = useConnection();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [cacheBytes, setCacheBytes] = useState<number>();
@@ -141,7 +141,12 @@ export function MusicSourceSettings() {
     }
   }
 
+  const sourceEnabled = (id: string) => !disabledSources.includes(id);
+  const changeSource = (id: string, enabled: boolean) => {
+    void setSourceEnabled(id, enabled).catch(() => Alert.alert(_(msg`Could not save your settings. Try again.`)));
+  };
   const appleDetail = (() => {
+    if (appleEnabled && !sourceEnabled('apple')) return _(msg`Disabled`);
     switch (appleStatus?.state) {
       case 'ready': return _(msg`Authorized`);
       case 'subscriptionUnavailable': return _(msg`Playback subscription unavailable`);
@@ -170,7 +175,7 @@ export function MusicSourceSettings() {
   }
   const playbackRows = priority.map(id => {
     const server = servers.find(item => sourceId(item) === id);
-    return { id, title: server ? server.username : 'Apple Music', subtitle: server?.server ?? appleDetail };
+    return { id, title: server ? server.username : 'Apple Music', subtitle: server ? sourceEnabled(id) ? server.server : server.server + ' · ' + _(msg`Disabled`) : appleDetail };
   });
   const cacheSize = cacheBytes === undefined ? '' : cacheBytes < 1_000_000
     ? `${Math.round(cacheBytes / 1000)} KB` : `${(cacheBytes / 1_000_000).toFixed(1)} MB`;
@@ -178,26 +183,42 @@ export function MusicSourceSettings() {
   return (
     <Host style={a.flex_1}>
       <List modifiers={[listStyle('insetGrouped'), tint(palette.accent), environment('editMode', editing ? 'active' : 'inactive'), disabled(locked)]}>
-        <Section title={_(msg`Music Sources`)}>
-          {servers.map(server => (
-            <Menu key={sourceId(server)} label={<Details title={server.username} subtitle={server.server} />}>
-              <Button label={_(msg`Reconnect`)} systemImage="arrow.clockwise" onPress={() => void reconnectAccount(server)} />
-              <Button label={_(msg`Sign In`)} systemImage="person.crop.circle" onPress={() => promptCredentials(server.server, server.username, server)} />
-              <Button label={_(msg`Change Server`)} systemImage="pencil" onPress={() => selectServer(server)} />
-              <Button label={_(msg`Disconnect`)} role="destructive" systemImage="xmark.circle" onPress={() => disconnectAccount(server)} />
-            </Menu>
-          ))}
+        <Section title={_(msg`Music Sources`)} footer={<Text>{_(msg`Turn sources off to temporarily hide their music. Accounts and downloads are kept.`)}</Text>}>
+          {servers.map(server => {
+            const id = sourceId(server);
+            return (
+              <HStack key={id}>
+                <Menu label={<Details title={server.username} subtitle={server.server} />}>
+                  <Button label={_(msg`Reconnect`)} systemImage="arrow.clockwise" onPress={() => void reconnectAccount(server)} />
+                  <Button label={_(msg`Sign In`)} systemImage="person.crop.circle" onPress={() => promptCredentials(server.server, server.username, server)} />
+                  <Button label={_(msg`Change Server`)} systemImage="pencil" onPress={() => selectServer(server)} />
+                  <Button label={_(msg`Disconnect`)} role="destructive" systemImage="xmark.circle" onPress={() => disconnectAccount(server)} />
+                </Menu>
+                <Spacer />
+                <Toggle label={_(msg`Enable ${server.username} at ${server.server}`)} modifiers={[labelsHidden()]}
+                  isOn={sourceEnabled(id)} onIsOnChange={enabled => changeSource(id, enabled)} />
+              </HStack>
+            );
+          })}
           <Button label={_(msg`Add Navidrome Account`)} systemImage="plus.circle" onPress={() => selectServer()} />
-          <Menu label={<Details title="Apple Music" subtitle={appleDetail} />}>
-            <Button label={appleEnabled ? _(msg`Reconnect`) : _(msg`Connect`)} systemImage="music.note" onPress={() => void authorizeApple()} />
-            {appleStatus && <Button label={_(msg`Diagnostics`)} systemImage="info.circle" onPress={showAppleDiagnostics} />}
-            {appleStatus?.state === 'permissionDenied' && <Button label={_(msg`Open Settings`)} systemImage="gear" onPress={() => void Linking.openSettings()} />}
-            {appleEnabled && <Button label={_(msg`Disconnect`)} role="destructive" systemImage="xmark.circle" onPress={() => {
-              void setAppleEnabled(false).catch(() => Alert.alert(_(msg`Could not save your settings. Try again.`)));
-            }} />}
-          </Menu>
+          <HStack>
+            <Menu label={<Details title="Apple Music" subtitle={appleDetail} />}>
+              <Button label={appleEnabled ? _(msg`Reconnect`) : _(msg`Connect`)} systemImage="music.note" onPress={() => void authorizeApple()} />
+              {appleStatus && <Button label={_(msg`Diagnostics`)} systemImage="info.circle" onPress={showAppleDiagnostics} />}
+              {appleStatus?.state === 'permissionDenied' && <Button label={_(msg`Open Settings`)} systemImage="gear" onPress={() => void Linking.openSettings()} />}
+              {appleEnabled && <Button label={_(msg`Disconnect`)} role="destructive" systemImage="xmark.circle" onPress={() => {
+                void setAppleEnabled(false).catch(() => Alert.alert(_(msg`Could not save your settings. Try again.`)));
+              }} />}
+            </Menu>
+            <Spacer />
+            <Toggle label={_(msg`Enable Apple Music`)} modifiers={[labelsHidden()]}
+              isOn={appleEnabled && sourceEnabled('apple')} onIsOnChange={enabled => {
+                if (appleEnabled) changeSource('apple', enabled);
+                else if (enabled) void authorizeApple();
+              }} />
+          </HStack>
         </Section>
-        <Section title={_(msg`Playback Priority`)} footer={<Text>{_(msg`Downloaded music always plays first. Drag connected sources into the order you prefer.`)}</Text>}>
+        <Section title={_(msg`Playback Priority`)} footer={<Text>{_(msg`Downloaded music from enabled sources plays first. Drag sources into the order you prefer.`)}</Text>}>
           <HStack>
             <Text>{_(msg`Downloaded Music`)}</Text>
             <Spacer />

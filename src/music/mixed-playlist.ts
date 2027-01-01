@@ -62,11 +62,23 @@ export class MixedPlaylist {
   }
 
   updateConnection(connection: Connection, downloaded: Song[]) {
+    const changed = this.connection.salt !== connection.salt;
     this.connection = connection;
     this.downloaded = downloaded;
+    if (!changed) return;
+    this.prefetchResolution?.abort();
     const source = this.activeSource;
-    if (source && connection.library && !connection.library.priority.includes(source)) {
-      this.fallback?.();
+    const song = this.queue[this.currentIndex];
+    if (!song || !connection.library) return;
+    if ((source && !connection.library.priority.includes(source)) || (!source && this.state.isBuffering)) {
+      // Re-resolve the current occurrence against the new registry, keeping its position.
+      const run = ++this.revision;
+      this.cancelResolution();
+      this.release();
+      this.emit({ playing: false, isLoaded: false, isBuffering: this.wantsPlay });
+      void this.prepare(song, run).catch(() => {
+        if (run === this.revision) this.emit({ playing: false, isBuffering: false, error: true });
+      });
     }
   }
 
@@ -281,6 +293,16 @@ export class MixedPlaylist {
       choices = choices.filter(choice => this.connection.library?.priority.includes(provider(choice.copy.id)));
       const choice = choices.shift();
       if (!choice) {
+        // An explicitly disabled source may leave the current recording unavailable.
+        // Continue to the next enabled recording if playback was in progress.
+        if (this.wantsPlay && !availableCopies(this.connection, song).length) {
+          const index = this.queue.findIndex((item, index) => index > this.currentIndex && availableCopies(this.connection, item).length > 0);
+          if (index >= 0) {
+            this.skipTo(index);
+            return;
+          }
+        }
+        this.wantsPlay = false;
         this.emit({ playing: false, isBuffering: false, error: true });
         return;
       }

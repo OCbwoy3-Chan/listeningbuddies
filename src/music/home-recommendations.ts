@@ -3,6 +3,7 @@ import { getStorage } from '@/auth/session-storage';
 import { useQuery } from '@tanstack/react-query';
 import { useAccount } from '@/auth/account-provider';
 import { getPlays } from '@/teal/api';
+import { availableCopies, libraryAccount } from './sources';
 import { useConnection } from './connection-provider';
 import { getAlbum, getAlbums, getFavoriteSongs, getSimilarSongs, getSongs, pageSize, searchLibrary, type NavidromeSong } from './navidrome';
 import { usePlayer } from './player-provider';
@@ -70,7 +71,7 @@ export function useHomeRecommendations() {
       for (const song of listened) counts.set(song.id, (counts.get(song.id) || 0) + 1);
       const score = (song: NavidromeSong) => Math.max(counts.get(song.id) || 0, song.playCount || 0);
       const ranked = catalog.slice().sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
-      const seeds = unique([...listened, ...ranked.filter(song => score(song) > 0), ...favorites, ...player.recentlyPlayed]).slice(0, 5);
+      const seeds = unique([...listened, ...ranked.filter(song => score(song) > 0), ...favorites, ...player.recentlyPlayed]).filter(song => availableCopies(library, song).length > 0).slice(0, 5);
       const related = unique((await Promise.all(seeds.map(song => getSimilarSongs(library, song.id, signal).catch(() => [])))).flat());
       const artistCounts = new Map<string, number>();
       for (const song of [...listened, ...favorites, ...seeds]) if (song.artist) artistCounts.set(song.artist, (artistCounts.get(song.artist) || 0) + 1);
@@ -88,13 +89,13 @@ export function useHomeRecommendations() {
       };
       // Pin daily and weekly mixes to their refresh period on this device.
       for (const id of mixIds) {
-        const cacheKey = 'home.mix.' + JSON.stringify([library.server, library.username, did, id]);
+        const cacheKey = 'home.mix.' + JSON.stringify([...libraryAccount(library), library.library ? [...library.library.priority].sort() : [], did, id]);
         const period = id === 'rotation' ? day : String(week);
         try {
           const storage = getStorage();
           const saved = JSON.parse(storage.getString(cacheKey) || 'null');
           if (saved?.period === period && Array.isArray(saved.songs) && saved.songs.length) {
-            mixes[id] = saved.songs;
+            mixes[id] = saved.songs.filter((song: NavidromeSong) => availableCopies(library, song).length > 0);
           } else if (mixes[id].length) {
             storage.set(cacheKey, JSON.stringify({ period, songs: mixes[id] }));
           }

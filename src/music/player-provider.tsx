@@ -11,7 +11,7 @@ import { MixedPlaylist, queueKey } from './mixed-playlist';
 import { appleMusic } from './apple-music';
 import { retryFavorites } from './favorites';
 import { resolveRecording, mergeSongs } from './recordings';
-import { provider, legacySource, libraryAccount, withSource } from './sources';
+import { availableCopies, copiesOf, provider, legacySource, libraryAccount, withSource } from './sources';
 import { useDownloads } from './downloads-provider';
 import { localDownloadUri } from './downloads';
 import { useConnection } from './connection-provider';
@@ -203,7 +203,12 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     return mergeSongs([...restoredQueue, ...items]);
   }, [items, restoredQueue, collectionQueue]);
   const currentSong = useMemo(() => current ? { ...libraryQueue.find(song => queueKey(song) === queueKey(current)), ...current } : null, [libraryQueue, current]);
-  const queue = useMemo(() => getPlaybackQueue(libraryQueue, shuffledIds), [libraryQueue, shuffledIds]);
+  const queue = useMemo(() => getPlaybackQueue(
+    connection?.library ? libraryQueue.filter(song => (current && queueKey(song) === queueKey(current)) || availableCopies(connection, song).length > 0) : libraryQueue,
+    shuffledIds,
+  ), [connection, libraryQueue, current, shuffledIds]);
+
+  useEffect(() => { nativeQueueGeneration.current++; }, [connection?.salt]);
 
   useEffect(() => {
     if (connection && audio instanceof MixedPlaylist) audio.updateConnection(connection, downloaded);
@@ -409,7 +414,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         const existingIds = new Set(nativeSongs.current.map(item => item.id));
         const songs = new Map(libraryQueue.map(item => [item.id, item]));
         for (const item of result.data.pages.flat()) songs.set(item.id, item);
-        const additional = getPlaybackQueue([...songs.values()], shuffledIds).filter(item => !existingIds.has(item.id));
+        const additional = getPlaybackQueue([...songs.values()], shuffledIds).filter(item => !existingIds.has(item.id) && (!connection.library || availableCopies(connection, item).length > 0));
         const sources = await nativeSources(connection, additional);
         if (active.current !== player || generation !== nativeQueueGeneration.current || pending.current || preparing.current) return;
         // The native queue may have advanced during the request; appending does
@@ -534,7 +539,10 @@ export function PlayerProvider({ children }: PropsWithChildren) {
                 }
               }, 15000);
             }
-            const ordered = getPlaybackQueue(restored, saved.shuffledIds);
+            const ordered = getPlaybackQueue(
+              connection.library ? restored.filter(song => saved.current && queueKey(song) === queueKey(saved.current) || availableCopies(connection, song).length > 0) : restored,
+              saved.shuffledIds,
+            );
             const sources = await nativeSources(connection, ordered);
             if (disposed) return;
             preparing.current = true;
@@ -601,7 +609,10 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   async function start(song: NavidromeSong, requestedQueue = queue, hasMore = canLoadMore) {
     const player = active.current;
     if (!player || player !== audio || !connection) return;
-    const songs = requestedQueue.some(item => queueKey(item) === queueKey(song)) ? requestedQueue : [song, ...requestedQueue];
+    const allowed = connection.library
+      ? requestedQueue.filter(item => queueKey(item) === queueKey(song) || availableCopies(connection, item).length > 0)
+      : requestedQueue;
+    const songs = allowed.some(item => queueKey(item) === queueKey(song)) ? allowed : [song, ...allowed];
     const generation = ++nativeQueueGeneration.current;
     preparing.current = true;
     showPlaying(true);
@@ -849,7 +860,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         const result = await query.fetchNextPage({ cancelRefetch: false, throwOnError: true });
         const songs = new Map(libraryQueue.map(song => [song.id, song]));
         for (const song of result.data?.pages.flat() ?? []) songs.set(song.id, song);
-        expanded = getPlaybackQueue([...songs.values()], shuffledIds);
+        expanded = getPlaybackQueue([...songs.values()].filter(song => !connection?.library || (current && queueKey(song) === queueKey(current)) || availableCopies(connection, song).length > 0), shuffledIds);
         next = expanded[expanded.findIndex(song => current && queueKey(song) === queueKey(current)) + 1];
         hasNextPage = result.hasNextPage;
       }
@@ -926,7 +937,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         pendingSongId: pendingSongId ?? (status?.isBuffering && !status.error ? current?.id : undefined),
         playSong: (id) => {
           if (current && queueKey(current) === id) return toggle();
-          const queued = libraryQueue.find((item) => queueKey(item) === id || item.id === id);
+          const queued = libraryQueue.find(item => queueKey(item) === id || copiesOf(item).some(copy => copy.id === id));
           const song = queued ?? items.find((item) => item.id === id);
           if (song) void run(async () => {
             if (!queued && collectionQueue) {
