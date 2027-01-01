@@ -3,7 +3,7 @@ import { createAudioPlayer, type AudioPlayer, type AudioPlaylistStatus, type Aud
 import { appleMusic, type AppleMusicEvent } from './apple-music';
 import { localDownloadUri } from './downloads';
 import { getArtworkUrl, type NavidromeConnection as Connection, type NavidromeSong as Song } from './navidrome';
-import { resolveRecording } from './recordings';
+import { linkCopies, resolveRecording, sameRecording } from './recordings';
 import { availableCopies, isApple, provider, rawId, serverFor } from './sources';
 import { getStreamUrl } from './subsonic';
 
@@ -39,9 +39,11 @@ export class MixedPlaylist {
   private revision = 0;
   private wantsPlay = false;
   private appleId?: string;
+  private activeSource?: string;
   private timer?: ReturnType<typeof setTimeout>;
   private fallback?: () => void;
   private stopped = Promise.resolve();
+  private downloaded: Song[] = [];
   private state: Status = {
     id: 'listening-buddies', currentIndex: 0, trackCount: 0, currentTime: 0,
     duration: 0, playing: false, isBuffering: false, isLoaded: false, playbackRate: 1,
@@ -52,7 +54,14 @@ export class MixedPlaylist {
     this.unsubscribe = appleMusic.subscribe(event => this.onApple(event));
   }
 
-  updateConnection(connection: Connection) { this.connection = connection; }
+  updateConnection(connection: Connection, downloaded: Song[]) {
+    this.connection = connection;
+    this.downloaded = downloaded;
+    const source = this.activeSource;
+    if (source && connection.library && !connection.library.priority.includes(source)) {
+      this.fallback?.();
+    }
+  }
 
   get currentStatus() { return this.state; }
   get currentIndex() { return this.state.currentIndex; }
@@ -91,6 +100,7 @@ export class MixedPlaylist {
   private release() {
     clearTimeout(this.timer);
     this.fallback = undefined;
+    this.activeSource = undefined;
     this.subscription?.remove();
     this.subscription = undefined;
     if (this.native) {
@@ -106,8 +116,10 @@ export class MixedPlaylist {
   }
 
   private emit(values: Partial<Status>) {
+    const started = !this.state.playing && values.playing;
     this.state = { ...this.state, error: undefined, didJustFinish: false, trackCount: this.trackCount, ...values };
     this.listener?.(this.state);
+    if (started) this.prefetch();
   }
 
   private onApple(event: AppleMusicEvent) {
@@ -128,9 +140,15 @@ export class MixedPlaylist {
     }
   }
 
+  private prefetch() {
+    const next = this.queue[this.currentIndex + 1];
+    if (next && this.connection.library) void resolveRecording(this.connection, next).catch(() => {});
+  }
+
   private finish() {
     const next = this.loop === 'single' ? this.currentIndex : this.currentIndex + 1;
     if (next < this.trackCount || this.loop === 'all') {
+      this.emit({ playing: false, currentTime: this.duration, didJustFinish: true });
       this.wantsPlay = true;
       this.skipTo(next % this.trackCount);
     } else {
@@ -173,30 +191,41 @@ export class MixedPlaylist {
   }
 
   private async prepare(song: Song, run: number) {
+    song = linkCopies(song, this.downloaded.filter(copy => sameRecording(song, copy)));
     const knownDownloads = await candidates(this.connection, song, true);
     if (run !== this.revision) return;
-    const resolve = async () => {
-      const match = await resolveRecording(this.connection, song);
-      return candidates(this.connection, match, false);
-    };
+    const knownRemote = await candidates(this.connection, song, false);
+    const attempted = new Set<string>();
+    const choiceKey = (choice: Candidate) => choice.copy.id + ':' + (choice.uri ?? 'apple');
     let choices = knownDownloads;
     let attemptedRemote = false;
+    const preferred = song.preferredSource ?? this.connection.library?.priority[0];
+    const preferredKnown = knownRemote.filter(choice => provider(choice.copy.id) === preferred);
+    if (song.preferredSource) choices = [...knownDownloads.filter(choice => provider(choice.copy.id) === preferred), ...preferredKnown].sort((a, b) =>
+      Number(provider(b.copy.id) === preferred) - Number(provider(a.copy.id) === preferred));
+    else if (preferredKnown.length) choices = [...knownDownloads, ...preferredKnown];
     const attempt = async () => {
       if (run !== this.revision) return;
       this.release();
       await this.stopped;
       if (run !== this.revision) return;
+      choices = choices.filter(choice => this.connection.library?.priority.includes(provider(choice.copy.id)));
       if (!choices.length && !attemptedRemote) {
         attemptedRemote = true;
         const matched = await resolveRecording(this.connection, song);
-        choices = [...await candidates(this.connection, matched, true), ...await candidates(this.connection, matched, false)];
+        choices = [...await candidates(this.connection, matched, true), ...await candidates(this.connection, matched, false)]
+          .filter(choice => !attempted.has(choiceKey(choice)));
+        if (song.preferredSource) choices.sort((a, b) => Number(provider(b.copy.id) === preferred) - Number(provider(a.copy.id) === preferred));
         if (run !== this.revision) return;
       }
+      choices = choices.filter(choice => this.connection.library?.priority.includes(provider(choice.copy.id)));
       const choice = choices.shift();
       if (!choice) {
         this.emit({ playing: false, isBuffering: false, error: true });
         return;
       }
+      attempted.add(choiceKey(choice));
+      this.activeSource = provider(choice.copy.id);
       const position = this.currentTime;
       const retry = () => {
         if (run === this.revision && this.fallback === retry) void attempt().catch(() => {
@@ -219,11 +248,6 @@ export class MixedPlaylist {
         }
       } catch { retry(); }
     };
-    if (song.preferredSource) {
-      const remote = await resolve();
-      attemptedRemote = true;
-      choices = [...knownDownloads, ...remote].sort((a, b) => Number(provider(b.copy.id) === song.preferredSource) - Number(provider(a.copy.id) === song.preferredSource));
-    }
     await attempt();
   }
 

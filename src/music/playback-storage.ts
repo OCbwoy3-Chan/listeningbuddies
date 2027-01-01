@@ -94,7 +94,7 @@ export async function openPlaybackStorage(account: string) {
     if (saved) {
       try {
         const position = JSON.parse(mmkv.getString(`${key}.position`) ?? 'null');
-        if (position?.id === saved.current?.id && Number.isFinite(position?.seconds)) saved.position = Math.max(0, position.seconds);
+        if (position?.id === (saved.current?.queueKey ?? saved.current?.id) && Number.isFinite(position?.seconds)) saved.position = Math.max(0, position.seconds);
       } catch {
         // The last full snapshot is still usable.
       }

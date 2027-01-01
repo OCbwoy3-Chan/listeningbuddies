@@ -231,11 +231,11 @@ msgstr "Atcelt lejupielādi"
 msgid "Change Server"
 msgstr "Mainīt serveri"
 
-#: src/music/downloads-provider.tsx:91
+#: src/music/downloads-provider.tsx:92
 msgid "Check your Navidrome connection and available storage."
 msgstr "Pārbaudiet savienojumu ar Navidrome un brīvo vietu ierīcē."
 
-#: src/music/player-provider.tsx:261
+#: src/music/player-provider.tsx:268
 msgid "Check your Navidrome connection and try again."
 msgstr "Pārbaudiet savienojumu ar Navidrome un mēģiniet vēlreiz."
 
@@ -390,14 +390,17 @@ msgstr ""
 #~ msgid "Could not load your Navidrome library."
 #~ msgstr "Neizdevās ielādēt jūsu Navidrome bibliotēku."
 
+#: src/music/player-provider.tsx:571
+#: src/music/player-provider.tsx:861
+msgid "Could not play this song. Check your music sources and try again."
+msgstr ""
+
 #: src/app/player.tsx:602
 #: src/components/library-songs.tsx:57
-#: src/music/player-provider.tsx:556
-#: src/music/player-provider.tsx:846
 msgid "Could not play this song. Check your Navidrome connection and try again."
 msgstr "Neizdevās atskaņot šo dziesmu. Pārbaudiet savienojumu ar Navidrome un mēģiniet vēlreiz."
 
-#: src/music/downloads-provider.tsx:91
+#: src/music/downloads-provider.tsx:92
 msgid "Could not remove all downloads"
 msgstr "Neizdevās noņemt visas lejupielādes"
 
@@ -425,7 +428,7 @@ msgid "Could not sign out. Try again."
 msgstr "Neizdevās izrakstīties. Mēģiniet vēlreiz."
 
 #: src/app/(tabs)/library/collection.tsx:150
-#: src/music/player-provider.tsx:261
+#: src/music/player-provider.tsx:268
 msgid "Could not update favorite"
 msgstr "Neizdevās atjaunināt izlasi"
 
@@ -756,8 +759,8 @@ msgstr ""
 msgid "Playback subscription unavailable"
 msgstr ""
 
-#: src/music/player-provider.tsx:556
-#: src/music/player-provider.tsx:846
+#: src/music/player-provider.tsx:571
+#: src/music/player-provider.tsx:861
 msgid "Playback unavailable"
 msgstr "Atskaņošana nav pieejama"
 
@@ -976,7 +979,7 @@ msgstr "Pierakstīties ar AT Protocol"
 msgid "Sign Out"
 msgstr "Izrakstīties"
 
-#: src/music/downloads-provider.tsx:91
+#: src/music/downloads-provider.tsx:92
 msgid "Some downloads failed"
 msgstr "Dažas lejupielādes neizdevās"
 

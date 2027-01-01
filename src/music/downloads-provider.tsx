@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react';
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { Alert } from 'react-native';
 
+import { linkCopies, sameRecording } from './recordings';
 import { useConnection } from './connection-provider';
 import { downloadableCopies, downloadSong, downloadSource, listDownloads, nativeDownloadsSupported, removeDownload } from './downloads';
 import type { NavidromeConnection, NavidromeSong } from './navidrome';
@@ -39,7 +40,7 @@ export function DownloadsProvider({ children }: PropsWithChildren) {
     return () => { live = false; job.current?.abort(); job.current = null; };
   }, [connection]);
   const downloaded = new Set(songs.map(song => song.id));
-  const copies = (song: NavidromeSong) => connection ? downloadableCopies(connection, song) : [];
+  const copies = (song: NavidromeSong) => connection ? downloadableCopies(connection, linkCopies(song, songs.filter(copy => sameRecording(song, copy)))) : [];
   const groups = (items: NavidromeSong[]) => items.map(copies).filter(items => items.length);
   const canDownload = (items: NavidromeSong[]) => available && groups(items).length > 0;
   const status = (items: NavidromeSong[]) => {
