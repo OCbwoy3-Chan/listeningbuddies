@@ -31,7 +31,7 @@ function Details({ title, subtitle }: { title: string; subtitle: string }) {
 export function MusicSourceSettings() {
   const { _ } = useLingui();
   const { palette } = useTheme();
-  const { servers, apple, appleEnabled, appleCanPlay, priority, enrichment, loading, busy,
+  const { servers, appleEnabled, appleStatus, priority, enrichment, loading, busy,
     connect, reconnect, disconnect, setAppleEnabled, setPriority, setEnrichment } = useConnection();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -119,10 +119,7 @@ export function MusicSourceSettings() {
     try {
       await setAppleEnabled(true);
     } catch {
-      Alert.alert('Apple Music', _(msg`Could not authorize Apple Music. Allow media and Apple Music access in Settings and try again.`), [
-        { text: _(msg`Cancel`), style: 'cancel' },
-        { text: _(msg`Open Settings`), onPress: () => void Linking.openSettings() },
-      ]);
+      Alert.alert('Apple Music', _(msg`Could not save your settings. Try again.`));
     }
   }
 
@@ -144,8 +141,33 @@ export function MusicSourceSettings() {
     }
   }
 
-  const appleDetail = apple ? appleCanPlay ? _(msg`Authorized`) : _(msg`Playback subscription unavailable`)
-    : appleEnabled ? _(msg`Authorization required`) : _(msg`Not connected`);
+  const appleDetail = (() => {
+    switch (appleStatus?.state) {
+      case 'ready': return _(msg`Authorized`);
+      case 'subscriptionUnavailable': return _(msg`Playback subscription unavailable`);
+      case 'permissionDenied': return _(msg`Apple Music access denied`);
+      case 'permissionRestricted': return _(msg`Apple Music access restricted`);
+      case 'notDetermined': return _(msg`Authorization required`);
+      case 'networkError': return _(msg`Could not reach Apple Music`);
+      case 'apiError': return appleStatus.stage === 'subscription'
+        ? _(msg`Could not check Apple Music subscription`)
+        : _(msg`Apple Music API authorization or service error`);
+      case 'unavailable': return _(msg`Apple Music requires a supported iOS development build`);
+      default: return appleEnabled ? _(msg`Checking Apple Music…`) : _(msg`Not connected`);
+    }
+  })();
+  function showAppleDiagnostics() {
+    const details = [appleDetail];
+    if (appleStatus?.bundleId) details.push(`${_(msg`Installed bundle identifier`)}: ${appleStatus.bundleId}`);
+    if (appleStatus?.subscriptionAvailable === false && appleStatus.state !== 'subscriptionUnavailable') {
+      details.push(_(msg`Playback subscription unavailable`));
+    }
+    if (appleStatus?.diagnostic) details.push(appleStatus.diagnostic);
+    if (appleStatus?.state === 'apiError' && appleStatus.stage !== 'subscription') {
+      details.push(_(msg`Verify that MusicKit is enabled for the installed app’s bundle identifier in the Apple Developer portal. Sideloading can change this identifier.`));
+    }
+    Alert.alert('Apple Music', details.join('\n\n'));
+  }
   const playbackRows = priority.map(id => {
     const server = servers.find(item => sourceId(item) === id);
     return { id, title: server ? server.username : 'Apple Music', subtitle: server?.server ?? appleDetail };
@@ -168,6 +190,8 @@ export function MusicSourceSettings() {
           <Button label={_(msg`Add Navidrome Account`)} systemImage="plus.circle" onPress={() => selectServer()} />
           <Menu label={<Details title="Apple Music" subtitle={appleDetail} />}>
             <Button label={appleEnabled ? _(msg`Reconnect`) : _(msg`Connect`)} systemImage="music.note" onPress={() => void authorizeApple()} />
+            {appleStatus && <Button label={_(msg`Diagnostics`)} systemImage="info.circle" onPress={showAppleDiagnostics} />}
+            {appleStatus?.state === 'permissionDenied' && <Button label={_(msg`Open Settings`)} systemImage="gear" onPress={() => void Linking.openSettings()} />}
             {appleEnabled && <Button label={_(msg`Disconnect`)} role="destructive" systemImage="xmark.circle" onPress={() => {
               void setAppleEnabled(false).catch(() => Alert.alert(_(msg`Could not save your settings. Try again.`)));
             }} />}

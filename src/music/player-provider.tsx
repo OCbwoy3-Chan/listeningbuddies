@@ -287,14 +287,14 @@ export function PlayerProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     if (!connection?.library || !current?.id) return;
-    let live = true;
-    void resolveRecording(connection, current, true).then(song => {
-      if (live) {
+    const controller = new AbortController();
+    void resolveRecording(connection, current, true, controller.signal).then(song => {
+      if (!controller.signal.aborted) {
         setCurrent(previous => previous?.id === song.id ? { ...song, queueKey: previous.queueKey, starred: previous.starred } : previous);
         setRestoredQueue(previous => previous.map(item => item.id === song.id ? { ...song, queueKey: item.queueKey, starred: item.starred } : item));
       }
     }).catch(() => {});
-    return () => { live = false; };
+    return () => controller.abort();
     // Only resolve when the selected recording changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection, current?.id]);
@@ -309,6 +309,12 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       (latestStatus.current !== null && latestStatus.current.currentIndex !== next.currentIndex) ||
       (!!latestStatus.current?.didJustFinish && !next.didJustFinish && next.currentTime < 1);
     if (changed) {
+      if (restorePosition.current !== null) {
+        restorePosition.current = null;
+        restoring.current = false;
+        resumeAfterRestore.current = false;
+        setBusy(false);
+      }
       // AVQueuePlayer and ExoPlayer transition natively, even if React is asleep.
       if (loadedSong.current) scrobblePlayback.finish(loadedSong.current, (track, timestamp) => {
         void enqueueScrobble(track, timestamp, connection ?? undefined).catch(() => {});
@@ -365,8 +371,10 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       } else if (player?.isLoaded && !restoring.current) {
         restoring.current = true;
         const position = Math.min(restorePosition.current, next.duration > 0 ? next.duration : restorePosition.current);
+        const generation = nativeQueueGeneration.current;
+        const index = player.currentIndex;
         void player.seekTo(position).catch(() => {}).finally(() => {
-          if (active.current !== player) return;
+          if (active.current !== player || generation !== nativeQueueGeneration.current || player.currentIndex !== index) return;
           restorePosition.current = null;
           restoring.current = false;
           const position = Number.isFinite(player.currentTime) ? Math.max(0, player.currentTime) : 0;
@@ -501,7 +509,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         player.volume = systemVolumeAvailable ? 1 : saved?.volume ?? 1;
         player.loop = nativeLoop(saved?.repeat ?? 'off', !saved?.collectionQueue);
         timeline.update({ volume: player.volume, position: saved?.position ?? 0 });
-        subscription = player.addListener('playlistStatusUpdate', (next: PlaybackStatus) => { if (!disposed) handleStatus(next); });
+        subscription = player.addListener('playlistStatusUpdate', (next: PlaybackStatus) => { if (!disposed && active.current === player) handleStatus(next); });
         if (saved) {
           const restored = saved.current && !saved.queue.some(song => saved.current && queueKey(song) === queueKey(saved.current))
             ? [saved.current, ...saved.queue] : saved.queue;
@@ -796,6 +804,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     if (!current || !audio || !Number.isFinite(seconds)) return;
     const duration = audio.duration;
     if (!Number.isFinite(duration) || duration <= 0) return;
+    const index = audio.currentIndex;
+    const generation = nativeQueueGeneration.current;
     void run(async () => {
       seeking.current = true;
       scrobblePlayback.discontinuity();
@@ -807,7 +817,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
           scrobblePlayback.discontinuity();
         }
       }
-      if (active.current !== audio) return;
+      if (active.current !== audio || audio.currentIndex !== index || generation !== nativeQueueGeneration.current) return;
       timeline.update({ position: audio.currentTime });
       storage.current?.savePosition(queueKey(current), audio.currentTime);
     });

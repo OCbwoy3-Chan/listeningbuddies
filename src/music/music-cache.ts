@@ -45,17 +45,17 @@ export async function memoryLookup<T>(key: string, load: () => Promise<T>): Prom
   finally { if (pending.get(key) === task) pending.delete(key); }
 }
 
-export async function lookup<T>(key: string, fetchValue: () => Promise<T | null>): Promise<T | null> {
+export async function lookup<T>(key: string, fetchValue: () => Promise<T | null>, signal?: AbortSignal): Promise<T | null> {
   const saved = cached<T | null>(key);
   if (saved !== undefined) return saved;
   const existing = pending.get(key);
-  if (existing) return existing as Promise<T | null>;
+  if (existing && !signal) return existing as Promise<T | null>;
   const run = generation;
   const task = fetchValue().then(value => {
-    if (run === generation) remember(key, value, value === null ? 12 : 168);
+    if (run === generation && !signal?.aborted) remember(key, value, value === null ? 12 : 168);
     return value;
   });
-  pending.set(key, task);
+  if (!signal) pending.set(key, task);
   try { return await task; }
   finally { if (pending.get(key) === task) pending.delete(key); }
 }

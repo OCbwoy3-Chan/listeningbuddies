@@ -1,7 +1,17 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
-export type AppleMusicStatus = { authorized: boolean; canPlay: boolean };
+export type AppleMusicStatus = {
+  authorized: boolean;
+  canPlay: boolean;
+  apiAvailable: boolean;
+  subscriptionAvailable?: boolean;
+  state: 'notDetermined' | 'permissionDenied' | 'permissionRestricted' | 'unavailable'
+    | 'ready' | 'subscriptionUnavailable' | 'networkError' | 'apiError';
+  bundleId?: string;
+  stage?: 'storefront' | 'subscription';
+  diagnostic?: string;
+};
 
 export type AppleMusicEvent = {
   type: 'status' | 'ended' | 'error' | 'favorite' | 'next' | 'previous';
@@ -32,7 +42,19 @@ const nativeModule = Platform.OS === 'ios'
   ? requireOptionalNativeModule<AppleMusicNativeModule>('ListeningBuddiesAppleMusic')
   : null;
 
-const unavailable: AppleMusicStatus = { authorized: false, canPlay: false };
+const unavailable: AppleMusicStatus = {
+  authorized: false, canPlay: false, apiAvailable: false, state: 'unavailable',
+};
+
+async function checkStatus(authorize = false): Promise<AppleMusicStatus> {
+  if (!nativeModule) return unavailable;
+  try {
+    const result = await (authorize ? nativeModule.authorize() : nativeModule.status());
+    return result.state ? result : unavailable;
+  } catch {
+    return { ...unavailable, state: 'apiError' };
+  }
+}
 
 function native(): AppleMusicNativeModule {
   if (!nativeModule) throw new Error('Apple Music requires a supported iOS development build.');
@@ -41,8 +63,8 @@ function native(): AppleMusicNativeModule {
 
 export const appleMusic = {
   available: nativeModule !== null,
-  async status() { return nativeModule?.status() ?? unavailable; },
-  async authorize() { return native().authorize(); },
+  status: () => checkStatus(),
+  authorize: () => checkStatus(true),
   async storefront() { return native().storefront(); },
   async get<T = ReturnType<typeof JSON.parse>>(path: string): Promise<T> {
     return JSON.parse(await native().get(path));

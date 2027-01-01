@@ -195,11 +195,87 @@ public final class AppleMusicModule: Module {
   }
 
   @MainActor
-  private func authorizationStatus() async -> [String: Bool] {
-    let authorized = MusicAuthorization.currentStatus == .authorized
-    guard authorized else { return ["authorized": false, "canPlay": false] }
-    let subscription = try? await MusicSubscription.current
-    return ["authorized": true, "canPlay": subscription?.canPlayCatalogContent == true]
+  private func authorizationStatus() async -> [String: Any] {
+    let authorization = MusicAuthorization.currentStatus
+    var status: [String: Any] = [
+      "authorized": authorization == .authorized,
+      "canPlay": false,
+      "apiAvailable": false,
+      "bundleId": Bundle.main.bundleIdentifier ?? "unknown"
+    ]
+    switch authorization {
+    case .notDetermined: status["state"] = "notDetermined"
+    case .denied: status["state"] = "permissionDenied"
+    case .restricted: status["state"] = "permissionRestricted"
+    case .authorized: break
+    @unknown default: status["state"] = "unavailable"
+    }
+    guard authorization == .authorized else { return status }
+
+    do {
+      let subscription = try await MusicSubscription.current
+      status["subscriptionAvailable"] = subscription.canPlayCatalogContent
+    } catch {
+      recordStatusError(error, stage: "subscription", status: &status)
+    }
+
+    guard status["authorized"] as? Bool == true else { return status }
+
+    do {
+      // A local country code does not establish that MusicKit can obtain both tokens.
+      let url = URL(string: "https://api.music.apple.com/v1/me/storefront")!
+      var request = URLRequest(url: url, timeoutInterval: 10)
+      request.httpMethod = "GET"
+      let response = try await MusicDataRequest(urlRequest: request).response()
+      guard response.urlResponse.statusCode == 200 else {
+        status["state"] = "apiError"
+        status["stage"] = "storefront"
+        status["diagnostic"] = "HTTP \(response.urlResponse.statusCode)"
+        return status
+      }
+      status["apiAvailable"] = true
+      if let canPlay = status["subscriptionAvailable"] as? Bool {
+        status["canPlay"] = canPlay
+        status["state"] = canPlay ? "ready" : "subscriptionUnavailable"
+      }
+    } catch {
+      recordStatusError(error, stage: "storefront", status: &status)
+    }
+    return status
+  }
+
+  private func recordStatusError(_ error: Error, stage: String, status: inout [String: Any]) {
+    let underlying = error as NSError
+    status["state"] = isConnectivityError(underlying) ? "networkError" : "apiError"
+    status["stage"] = stage
+    if let tokenError = error as? MusicTokenRequestError {
+      if tokenError == .permissionDenied || tokenError == .userTokenRevoked {
+        status["authorized"] = false
+        status["apiAvailable"] = false
+        status["state"] = "permissionDenied"
+      }
+      status["diagnostic"] = String(describing: tokenError)
+    } else if let apiError = error as? MusicDataRequest.Error {
+      status["diagnostic"] = "HTTP \(apiError.status), code \(apiError.code)"
+    } else {
+      status["diagnostic"] = "\(underlying.domain) (\(underlying.code))"
+    }
+  }
+
+  private func isConnectivityError(_ error: NSError) -> Bool {
+    if error.domain == NSURLErrorDomain {
+      switch error.code {
+      case NSURLErrorTimedOut, NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost,
+           NSURLErrorNetworkConnectionLost, NSURLErrorDNSLookupFailed, NSURLErrorNotConnectedToInternet,
+           NSURLErrorInternationalRoamingOff, NSURLErrorDataNotAllowed, NSURLErrorSecureConnectionFailed:
+        return true
+      default: break
+      }
+    }
+    if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError {
+      return isConnectivityError(underlying)
+    }
+    return false
   }
 
   private func findSong(id: String, library: Bool) async throws -> Song {

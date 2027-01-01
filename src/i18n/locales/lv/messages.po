@@ -46,7 +46,7 @@ msgstr "Konts"
 msgid "Account permissions"
 msgstr "Konta atļaujas"
 
-#: src/components/music-source-settings.ios.tsx:168
+#: src/components/music-source-settings.ios.tsx:190
 msgid "Add Navidrome Account"
 msgstr ""
 
@@ -96,13 +96,29 @@ msgstr "Atskaņojumi kopā"
 msgid "Allow listening status access below to share the track currently playing."
 msgstr ""
 
-#: src/components/music-source-settings.ios.tsx:180
+#: src/components/music-source-settings.ios.tsx:204
 msgid "Always first"
 msgstr ""
 
 #: src/components/navidrome-share.tsx:35
 #~ msgid "Anyone with this link can access the shared media for 7 days, without a Navidrome account."
 #~ msgstr "Ikviens, kam ir šī saite, var piekļūt kopīgotajam saturam 7 dienas bez Navidrome konta."
+
+#: src/components/music-source-settings.ios.tsx:148
+msgid "Apple Music access denied"
+msgstr ""
+
+#: src/components/music-source-settings.ios.tsx:149
+msgid "Apple Music access restricted"
+msgstr ""
+
+#: src/components/music-source-settings.ios.tsx:154
+msgid "Apple Music API authorization or service error"
+msgstr ""
+
+#: src/components/music-source-settings.ios.tsx:155
+msgid "Apple Music requires a supported iOS development build"
+msgstr ""
 
 #: src/app/account/_layout.tsx:38
 #: src/components/atproto-settings.tsx:123
@@ -144,7 +160,7 @@ msgstr "AT Protocol"
 msgid "ATProto handle"
 msgstr "ATProto lietotājvārds"
 
-#: src/components/music-source-settings.ios.tsx:148
+#: src/components/music-source-settings.ios.tsx:150
 msgid "Authorization required"
 msgstr ""
 
@@ -165,7 +181,7 @@ msgstr "Piešķirt atļaujas"
 #~ msgstr "Atļaut piekļuvi profiliem"
 
 #: src/components/atproto-settings.tsx:85
-#: src/components/music-source-settings.ios.tsx:147
+#: src/components/music-source-settings.ios.tsx:146
 msgid "Authorized"
 msgstr "Atļauts"
 
@@ -209,8 +225,7 @@ msgstr "Kešatmiņā saglabātā statistika ir jāatjaunina"
 #: src/components/music-source-settings.ios.tsx:91
 #: src/components/music-source-settings.ios.tsx:103
 #: src/components/music-source-settings.ios.tsx:111
-#: src/components/music-source-settings.ios.tsx:123
-#: src/components/music-source-settings.ios.tsx:196
+#: src/components/music-source-settings.ios.tsx:220
 #: src/components/navidrome-settings.tsx:19
 #: src/components/navidrome-settings.tsx:30
 #: src/components/navidrome-settings.tsx:38
@@ -225,7 +240,7 @@ msgid "Cancel Download"
 msgstr "Atcelt lejupielādi"
 
 #: src/components/music-source-settings.ios.tsx:92
-#: src/components/music-source-settings.ios.tsx:164
+#: src/components/music-source-settings.ios.tsx:186
 #: src/components/navidrome-settings.tsx:67
 #: src/components/navidrome-settings.tsx:84
 msgid "Change Server"
@@ -239,6 +254,10 @@ msgstr "Pārbaudiet savienojumu ar Navidrome un brīvo vietu ierīcē."
 msgid "Check your Navidrome connection and try again."
 msgstr "Pārbaudiet savienojumu ar Navidrome un mēģiniet vēlreiz."
 
+#: src/components/music-source-settings.ios.tsx:156
+msgid "Checking Apple Music…"
+msgstr ""
+
 #: src/teal/screens.tsx:529
 msgid "Choose a version from your library"
 msgstr "Izvēlieties versiju no savas bibliotēkas"
@@ -247,14 +266,14 @@ msgstr "Izvēlieties versiju no savas bibliotēkas"
 msgid "Choose which additional fields are included in new scrobbles. Listens already queued keep their original metadata."
 msgstr "Izvēlies, kurus papildu laukus iekļaut jaunajos klausījumos. Rindā esošie klausījumi saglabā sākotnējos metadatus."
 
-#: src/components/music-source-settings.ios.tsx:141
-#: src/components/music-source-settings.ios.tsx:195
-#: src/components/music-source-settings.ios.tsx:197
-#: src/components/music-source-settings.ios.tsx:200
+#: src/components/music-source-settings.ios.tsx:138
+#: src/components/music-source-settings.ios.tsx:219
+#: src/components/music-source-settings.ios.tsx:221
+#: src/components/music-source-settings.ios.tsx:224
 msgid "Clear Caches"
 msgstr ""
 
-#: src/components/music-source-settings.ios.tsx:200
+#: src/components/music-source-settings.ios.tsx:224
 msgid "Clearing…"
 msgstr ""
 
@@ -275,7 +294,7 @@ msgstr "Kolekcija nav pieejama"
 msgid "Community"
 msgstr "Kopiena"
 
-#: src/components/music-source-settings.ios.tsx:170
+#: src/components/music-source-settings.ios.tsx:192
 msgid "Connect"
 msgstr ""
 
@@ -339,10 +358,14 @@ msgid "Could not authorize access. Check that your PDS supports the requested pe
 msgstr "Neizdevās autorizēt piekļuvi. Pārbaudi, vai tavs PDS atbalsta prasītās atļaujas, un mēģini vēlreiz."
 
 #: src/components/music-source-settings.ios.tsx:122
-msgid "Could not authorize Apple Music. Allow media and Apple Music access in Settings and try again."
+#~ msgid "Could not authorize Apple Music. Allow media and Apple Music access in Settings and try again."
+#~ msgstr ""
+
+#: src/components/music-source-settings.ios.tsx:153
+msgid "Could not check Apple Music subscription"
 msgstr ""
 
-#: src/components/music-source-settings.ios.tsx:141
+#: src/components/music-source-settings.ios.tsx:138
 msgid "Could not clear caches. Try again."
 msgstr ""
 
@@ -390,8 +413,8 @@ msgstr ""
 #~ msgid "Could not load your Navidrome library."
 #~ msgstr "Neizdevās ielādēt jūsu Navidrome bibliotēku."
 
-#: src/music/player-provider.tsx:571
-#: src/music/player-provider.tsx:861
+#: src/music/player-provider.tsx:579
+#: src/music/player-provider.tsx:871
 msgid "Could not play this song. Check your music sources and try again."
 msgstr ""
 
@@ -399,6 +422,10 @@ msgstr ""
 #: src/components/library-songs.tsx:57
 msgid "Could not play this song. Check your Navidrome connection and try again."
 msgstr "Neizdevās atskaņot šo dziesmu. Pārbaudiet savienojumu ar Navidrome un mēģiniet vēlreiz."
+
+#: src/components/music-source-settings.ios.tsx:151
+msgid "Could not reach Apple Music"
+msgstr ""
 
 #: src/music/downloads-provider.tsx:92
 msgid "Could not remove all downloads"
@@ -410,8 +437,9 @@ msgstr "Neizdevās atjaunot saglabāto sesiju. Mēģiniet vēlreiz."
 
 #: src/app/account/_layout.tsx:22
 #: src/components/atproto-settings.tsx:219
-#: src/components/music-source-settings.ios.tsx:130
-#: src/components/music-source-settings.ios.tsx:172
+#: src/components/music-source-settings.ios.tsx:122
+#: src/components/music-source-settings.ios.tsx:127
+#: src/components/music-source-settings.ios.tsx:196
 msgid "Could not save your settings. Try again."
 msgstr "Neizdevās saglabāt iestatījumus. Mēģini vēlreiz."
 
@@ -448,10 +476,14 @@ msgstr "Izveidot klausījumus"
 msgid "Default order"
 msgstr ""
 
+#: src/components/music-source-settings.ios.tsx:193
+msgid "Diagnostics"
+msgstr ""
+
 #: src/components/music-source-settings.ios.tsx:110
 #: src/components/music-source-settings.ios.tsx:112
-#: src/components/music-source-settings.ios.tsx:165
-#: src/components/music-source-settings.ios.tsx:171
+#: src/components/music-source-settings.ios.tsx:187
+#: src/components/music-source-settings.ios.tsx:195
 #: src/components/navidrome-settings.tsx:85
 msgid "Disconnect"
 msgstr "Atvienot"
@@ -460,7 +492,7 @@ msgstr "Atvienot"
 msgid "Discover music together"
 msgstr "Atklājiet mūziku kopā"
 
-#: src/components/music-source-settings.ios.tsx:192
+#: src/components/music-source-settings.ios.tsx:216
 msgid "Done"
 msgstr ""
 
@@ -469,11 +501,11 @@ msgid "Download"
 msgstr "Lejupielādēt"
 
 #: src/app/(tabs)/library/collection.tsx:125
-#: src/components/music-source-settings.ios.tsx:178
+#: src/components/music-source-settings.ios.tsx:202
 msgid "Downloaded Music"
 msgstr "Lejupielādētā mūzika"
 
-#: src/components/music-source-settings.ios.tsx:176
+#: src/components/music-source-settings.ios.tsx:200
 msgid "Downloaded music always plays first. Drag connected sources into the order you prefer."
 msgstr ""
 
@@ -481,7 +513,7 @@ msgstr ""
 #~ msgid "Downloading…"
 #~ msgstr "Notiek lejupielāde…"
 
-#: src/components/music-source-settings.ios.tsx:192
+#: src/components/music-source-settings.ios.tsx:216
 msgid "Edit Priority"
 msgstr ""
 
@@ -562,6 +594,10 @@ msgstr "Iekļauts"
 msgid "Included with every listen"
 msgstr "Iekļauts katrā klausījumā"
 
+#: src/components/music-source-settings.ios.tsx:161
+msgid "Installed bundle identifier"
+msgstr ""
+
 #: src/i18n/messages.ts:7
 msgid "Library"
 msgstr "Bibliotēka"
@@ -608,7 +644,7 @@ msgstr "Ielādēt vairāk dziesmu"
 msgid "Lyrics"
 msgstr "Dziesmas vārdi"
 
-#: src/components/music-source-settings.ios.tsx:187
+#: src/components/music-source-settings.ios.tsx:211
 msgid "Metadata Priority"
 msgstr ""
 
@@ -639,7 +675,7 @@ msgstr ""
 
 #: src/app/account/_layout.tsx:36
 #: src/app/account/index.tsx:146
-#: src/components/music-source-settings.ios.tsx:159
+#: src/components/music-source-settings.ios.tsx:181
 msgid "Music Sources"
 msgstr ""
 
@@ -691,7 +727,7 @@ msgstr "Nav turpmāko dziesmu"
 msgid "Not authorized"
 msgstr "Nav atļauts"
 
-#: src/components/music-source-settings.ios.tsx:148
+#: src/components/music-source-settings.ios.tsx:156
 msgid "Not connected"
 msgstr ""
 
@@ -720,7 +756,7 @@ msgstr "Atvērt kontu"
 msgid "Open player"
 msgstr "Atvērt atskaņotāju"
 
-#: src/components/music-source-settings.ios.tsx:124
+#: src/components/music-source-settings.ios.tsx:194
 msgid "Open Settings"
 msgstr ""
 
@@ -751,16 +787,17 @@ msgstr "Atskaņot kā nākamo"
 msgid "Playback position"
 msgstr "Atskaņošanas pozīcija"
 
-#: src/components/music-source-settings.ios.tsx:176
+#: src/components/music-source-settings.ios.tsx:200
 msgid "Playback Priority"
 msgstr ""
 
 #: src/components/music-source-settings.ios.tsx:147
+#: src/components/music-source-settings.ios.tsx:163
 msgid "Playback subscription unavailable"
 msgstr ""
 
-#: src/music/player-provider.tsx:571
-#: src/music/player-provider.tsx:861
+#: src/music/player-provider.tsx:579
+#: src/music/player-provider.tsx:871
 msgid "Playback unavailable"
 msgstr "Atskaņošana nav pieejama"
 
@@ -814,8 +851,8 @@ msgstr "Nesen klausītās dziesmas"
 #~ msgid "Recently played"
 #~ msgstr "Nesen atskaņotās"
 
-#: src/components/music-source-settings.ios.tsx:162
-#: src/components/music-source-settings.ios.tsx:170
+#: src/components/music-source-settings.ios.tsx:184
+#: src/components/music-source-settings.ios.tsx:192
 msgid "Reconnect"
 msgstr ""
 
@@ -827,7 +864,7 @@ msgstr "Atkārtoti pievienot kontu"
 msgid "Refresh statistics"
 msgstr "Atjaunināt statistiku"
 
-#: src/components/music-source-settings.ios.tsx:195
+#: src/components/music-source-settings.ios.tsx:219
 msgid "Remove cached artwork and metadata?"
 msgstr ""
 
@@ -951,7 +988,7 @@ msgstr "Jauktā secībā"
 #: src/app/account/index.tsx:114
 #: src/components/music-source-settings.ios.tsx:70
 #: src/components/music-source-settings.ios.tsx:104
-#: src/components/music-source-settings.ios.tsx:163
+#: src/components/music-source-settings.ios.tsx:185
 #: src/components/navidrome-settings.tsx:40
 #: src/teal/screens.tsx:167
 msgid "Sign In"
@@ -1002,7 +1039,7 @@ msgstr ""
 msgid "Sort songs"
 msgstr ""
 
-#: src/components/music-source-settings.ios.tsx:194
+#: src/components/music-source-settings.ios.tsx:218
 msgid "Storage"
 msgstr ""
 
@@ -1021,7 +1058,7 @@ msgstr "teal.fm AppView URL"
 msgid "The app uses this AppView for charts, listening history and music statistics."
 msgstr "Lietotne izmanto šo AppView topiem, klausīšanās vēsturei un mūzikas statistikai."
 
-#: src/components/music-source-settings.ios.tsx:194
+#: src/components/music-source-settings.ios.tsx:218
 msgid "The displayed cache size is an estimate. Clearing caches removes temporary music files, artwork and metadata. Your downloaded songs are kept."
 msgstr ""
 
@@ -1083,7 +1120,7 @@ msgstr ""
 msgid "Track number"
 msgstr ""
 
-#: src/components/music-source-settings.ios.tsx:187
+#: src/components/music-source-settings.ios.tsx:211
 msgid "Track tags take precedence. Drag sources into the order you prefer for filling in missing metadata."
 msgstr ""
 
@@ -1129,6 +1166,10 @@ msgstr ""
 #: src/components/library-songs.tsx:51
 #~ msgid "Update your development build to enable Navidrome playback."
 #~ msgstr "Atjauniniet izstrādes būvējumu, lai iespējotu Navidrome atskaņošanu."
+
+#: src/components/music-source-settings.ios.tsx:167
+msgid "Verify that MusicKit is enabled for the installed app’s bundle identifier in the Apple Developer portal. Sideloading can change this identifier."
+msgstr ""
 
 #: src/app/player.tsx:519
 msgid "Volume"

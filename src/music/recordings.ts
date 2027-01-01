@@ -78,13 +78,13 @@ type Recording = {
   'artist-credit'?: { name: string }[];
   releases?: { id: string; title: string; date?: string }[];
 };
-async function brainz(song: Song) {
+async function brainz(song: Song, signal: AbortSignal) {
   return lookup<Partial<Song>>('mb:' + fingerprint(song), async () => {
     const id = recording(song);
     const code = codes(song)[0];
     const query = code ? 'isrc:' + code : 'recording:"' + song.title.replaceAll('"', '') + '" AND artist:"' + song.artist?.replaceAll('"', '') + '"';
-    const records = id ? [await musicBrainzJson<Recording>('/ws/2/recording/' + id + '?inc=isrcs+releases+artist-credits&fmt=json')]
-      : (await musicBrainzJson<{ recordings: Recording[] }>('/ws/2/recording?fmt=json&limit=10&query=' + encodeURIComponent(query))).recordings;
+    const records = id ? [await musicBrainzJson<Recording>('/ws/2/recording/' + id + '?inc=isrcs+releases+artist-credits&fmt=json', signal)]
+      : (await musicBrainzJson<{ recordings: Recording[] }>('/ws/2/recording?fmt=json&limit=10&query=' + encodeURIComponent(query), signal)).recordings;
     const matches = records.flatMap(record => {
       const release = record.releases?.find(item => normalize(item.title) === normalize(song.album));
       const candidate: Song = { id: record.id, recordingMbId: record.id, title: record.title,
@@ -95,23 +95,24 @@ async function brainz(song: Song) {
         year: Number(release?.date?.slice(0, 4)) || undefined, artist: candidate.artist, duration: candidate.duration }];
     });
     return matches.length === 1 ? matches[0] : null;
-  });
+  }, signal);
 }
 
-async function catalogMatch(c: Connection, song: Song) {
+async function catalogMatch(c: Connection, song: Song, signal: AbortSignal) {
   const library = c.library!;
   const storefront = await (library.storefront ??= (await import('./apple-music')).appleMusic.storefront().catch(error => {
     library.storefront = undefined;
     throw error;
   }));
+  if (signal.aborted) return;
   const key = 'catalog:' + storefront + ':' + fingerprint(song);
   const known = await lookup<string>(key, async () => {
     const ids = codes(song);
-    const candidates = ids.length ? await appleByIsrc(library, ids.slice(0, 25))
-      : (await appleSearch(library, song.title + ' ' + song.artist, false)).song ?? [];
+    const candidates = ids.length ? await appleByIsrc(library, ids.slice(0, 25), signal)
+      : (await appleSearch(library, song.title + ' ' + song.artist, false, signal)).song ?? [];
     return bestMatch(song, candidates)?.id ?? null;
-  });
-  return known ? appleSong(library, known).catch(() => undefined) : undefined;
+  }, signal);
+  return known && !signal.aborted ? appleSong(library, known, signal).catch(() => undefined) : undefined;
 }
 
 function fill(track: Song, extra: Partial<Song>) {
@@ -128,38 +129,60 @@ function fill(track: Song, extra: Partial<Song>) {
 }
 
 // Resolve missing providers only for music being viewed or played.
-export async function resolveRecording(c: Connection, input: Song, enrich = false): Promise<Song> {
+export async function resolveRecording(c: Connection, input: Song, enrich = false, signal?: AbortSignal): Promise<Song> {
   const library = c.library;
-  if (!library) return input;
-  const song = { ...input };
-  const existing = availableCopies(c, song);
-  const additions = await Promise.all([...library.servers].map(async ([id, server]) => {
+  if (!library || signal?.aborted) return input;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const deadline = setTimeout(abort, enrich ? 10000 : 4000);
+  signal?.addEventListener('abort', abort, { once: true });
+  const request = controller.signal;
+  let linked = { ...input };
+  const existing = availableCopies(c, input);
+  const servers = [...library.servers].map(async ([id, server]) => {
     if (existing.some(copy => provider(copy.id) === id)) return;
-    return lookup<Song>('server:' + id + ':' + fingerprint(song), async () => {
-      const results = await searchLibrary(server, song.title);
-      const match = bestMatch(song, (results.song ?? []).map(item => withSource(id, item)));
+    const match = await lookup<Song>('server:' + id + ':' + fingerprint(input), async () => {
+      const results = await searchLibrary(server, input.title, request);
+      const match = bestMatch(input, (results.song ?? []).map(item => withSource(id, item)));
       return match ? { ...match, starred: undefined } : null;
-    }).catch(() => undefined);
-  }));
-  let linked = linkCopies(song, additions.filter((item): item is Song => !!item));
-  let apple = existing.find(copy => isApple(copy.id));
-  for (const source of library.enrichment) {
-    if (source === 'apple' && library.apple) {
-      if (!codes(linked).length && recording(linked)) {
-        const metadata = await brainz(linked).catch(() => undefined);
+    }, request).catch(() => undefined);
+    if (match && !request.aborted) linked = linkCopies(linked, [match]);
+  });
+  const enrichRecording = async () => {
+    let apple = existing.find(copy => isApple(copy.id));
+    for (const source of library.enrichment) {
+      if (request.aborted) return;
+      if (source === 'apple' && library.apple) {
+        if (!codes(linked).length && recording(linked)) {
+          const metadata = await brainz(linked, request).catch(() => undefined);
+          if (metadata && !request.aborted) fill(linked, metadata);
+        }
+        if (!apple && !request.aborted && input.title && (input.artist || codes(input).length)) {
+          apple = await catalogMatch(c, linked, request).catch(() => undefined);
+          if (apple && !request.aborted) linked = linkCopies(linked, [apple]);
+        }
+        if (apple && enrich && !request.aborted) fill(linked, apple);
+      } else if (source === 'musicbrainz' && enrich && (!linked.coverArt || !codes(linked).length) && (recording(linked) || linked.artist)) {
+        const metadata = await brainz(linked, request).catch(() => undefined);
+        if (request.aborted) return;
         if (metadata) fill(linked, metadata);
+        const release = mbid(linked.releaseMbId);
+        if (release) linked.coverArt ||= 'https://coverartarchive.org/release/' + release + '/front-500';
       }
-      if (!apple && song.title && (song.artist || codes(song).length)) {
-        apple = await catalogMatch(c, linked).catch(() => undefined);
-        if (apple) linked = linkCopies(linked, [apple]);
-      }
-      if (apple && enrich) fill(linked, apple);
-    } else if (source === 'musicbrainz' && enrich && (!linked.coverArt || !codes(linked).length) && (recording(linked) || linked.artist)) {
-      const metadata = await brainz(linked).catch(() => undefined);
-      if (metadata) fill(linked, metadata);
-      const release = mbid(linked.releaseMbId);
-      if (release) linked.coverArt ||= 'https://coverartarchive.org/release/' + release + '/front-500';
     }
+  };
+  let onAbort: () => void = () => {};
+  const cancelled = new Promise<void>(resolve => {
+    onAbort = resolve;
+    request.addEventListener('abort', onAbort, { once: true });
+    if (request.aborted) resolve();
+  });
+  try {
+    await Promise.race([Promise.all([...servers, enrichRecording()]), cancelled]);
+    return linked;
+  } finally {
+    clearTimeout(deadline);
+    signal?.removeEventListener('abort', abort);
+    request.removeEventListener('abort', onAbort);
   }
-  return linked;
 }

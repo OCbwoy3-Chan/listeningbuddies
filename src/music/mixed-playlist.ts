@@ -20,10 +20,12 @@ async function candidates(connection: Connection, song: Song, downloads: boolean
       if (!downloads) items.push({ copy });
       continue;
     }
-    const server = serverFor(connection, copy.id);
-    const raw = { ...copy, id: rawId(copy.id) };
-    const uri = downloads ? await localDownloadUri(server, raw.id).catch(() => undefined) : getStreamUrl(server, raw, true);
-    if (uri) items.push({ copy, uri });
+    try {
+      const server = serverFor(connection, copy.id);
+      const raw = { ...copy, id: rawId(copy.id) };
+      const uri = downloads ? await localDownloadUri(server, raw.id) : getStreamUrl(server, raw, true);
+      if (uri) items.push({ copy, uri });
+    } catch { /* An unavailable copy must not prevent other sources from playing. */ }
   }
   return items;
 }
@@ -37,6 +39,11 @@ export class MixedPlaylist {
   private unsubscribe: () => void;
   private listener?: (status: Status) => void;
   private revision = 0;
+  private resolution?: AbortController;
+  private prefetchResolution?: AbortController;
+  private appleReady = false;
+  private appleStatus?: AppleMusicEvent;
+  private resumePosition?: number;
   private wantsPlay = false;
   private appleId?: string;
   private activeSource?: string;
@@ -87,6 +94,7 @@ export class MixedPlaylist {
   updateLockScreenMetadata(metadata: AudioMetadata) { this.native?.updateLockScreenMetadata(metadata); }
   clear() {
     this.revision++;
+    this.cancelResolution();
     this.wantsPlay = false;
     this.queue = [];
     this.release();
@@ -97,17 +105,36 @@ export class MixedPlaylist {
     void appleMusic.setTransport(false).catch(() => {});
   }
 
+  private cancelResolution() {
+    this.resolution?.abort();
+    this.prefetchResolution?.abort();
+  }
+
+  private watch(retry: () => void, waiting: boolean) {
+    if (!waiting) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    } else if (!this.timer) {
+      this.timer = setTimeout(retry, 15000);
+    }
+  }
+
   private release() {
     clearTimeout(this.timer);
+    this.timer = undefined;
+    this.appleReady = false;
+    this.appleStatus = undefined;
+    this.resumePosition = undefined;
     this.fallback = undefined;
     this.activeSource = undefined;
     this.subscription?.remove();
     this.subscription = undefined;
     if (this.native) {
-      this.native.clearLockScreenControls();
-      this.native.pause();
-      this.native.remove();
+      const player = this.native;
       this.native = undefined;
+      player.clearLockScreenControls();
+      player.pause();
+      player.remove();
     }
     if (this.appleId) {
       this.appleId = undefined;
@@ -119,7 +146,7 @@ export class MixedPlaylist {
     const started = !this.state.playing && values.playing;
     this.state = { ...this.state, error: undefined, didJustFinish: false, trackCount: this.trackCount, ...values };
     this.listener?.(this.state);
-    if (started) this.prefetch();
+    if (started && this.state.playing) this.prefetch();
   }
 
   private onApple(event: AppleMusicEvent) {
@@ -130,22 +157,39 @@ export class MixedPlaylist {
       else this.skipTo(this.currentIndex - 1);
       return;
     }
-    if (!this.appleId) return;
+    if (!this.appleId || !event.id) return;
+    if (!this.appleReady) {
+      if (event.type === 'status') this.appleStatus = event;
+      return;
+    }
     if (event.type === 'ended') return this.finish();
     if (event.type === 'error') return this.fallback?.();
     if (event.type === 'status') {
-      clearTimeout(this.timer);
-      this.emit({ currentTime: event.position ?? 0, duration: event.duration || this.duration,
-        playing: !!event.playing, isLoaded: true, isBuffering: false });
+      // A paused native transport event is also delivered by remote controls.
+      if (this.state.playing && !event.playing) this.wantsPlay = false;
+      if (event.playing && !this.state.playing && this.state.isLoaded) this.wantsPlay = true;
+      const waiting = this.wantsPlay && !event.playing;
+      const position = event.position ?? this.currentTime;
+      if (this.fallback) {
+        if (position > this.currentTime + 0.02) this.watch(this.fallback, false);
+        this.watch(this.fallback, waiting || (this.wantsPlay && !!event.playing));
+      }
+      this.emit({ currentTime: position, duration: event.duration || this.duration,
+        playing: !!event.playing, isLoaded: true, isBuffering: waiting });
     }
   }
 
   private prefetch() {
     const next = this.queue[this.currentIndex + 1];
-    if (next && this.connection.library) void resolveRecording(this.connection, next).catch(() => {});
+    if (!next || !this.connection.library) return;
+    this.prefetchResolution?.abort();
+    const controller = new AbortController();
+    this.prefetchResolution = controller;
+    void resolveRecording(this.connection, next, false, controller.signal).catch(() => {});
   }
 
   private finish() {
+    if (this.fallback) this.watch(this.fallback, false);
     const next = this.loop === 'single' ? this.currentIndex : this.currentIndex + 1;
     if (next < this.trackCount || this.loop === 'all') {
       this.emit({ playing: false, currentTime: this.duration, didJustFinish: true });
@@ -165,24 +209,31 @@ export class MixedPlaylist {
   }
   play() {
     this.wantsPlay = true;
-    if (this.native) this.native.play();
-    else if (this.appleId) void appleMusic.play().catch(() => this.fallback?.());
+    const retry = this.fallback;
+    if (retry && !this.playing) this.watch(retry, true);
+    if (this.native && this.resumePosition === undefined) this.native.play();
+    else if (this.appleId) void appleMusic.play().catch(() => { if (this.fallback === retry) retry?.(); });
   }
   pause() {
     this.wantsPlay = false;
+    if (this.state.isLoaded && this.fallback) this.watch(this.fallback, false);
     if (this.native) this.native.pause();
     else if (this.appleId) void appleMusic.pause().catch(() => {});
   }
   async seekTo(seconds: number) {
-    if (this.native) await this.native.seekTo(seconds);
-    else if (this.appleId) await appleMusic.seek(seconds);
-    this.emit({ currentTime: seconds });
+    const run = this.revision;
+    const attempt = this.fallback;
+    if (this.native && this.state.isLoaded && this.resumePosition === undefined) await this.native.seekTo(seconds);
+    else if (this.appleId && this.appleReady) await appleMusic.seek(seconds);
+    else if (this.native) this.resumePosition = seconds;
+    if (run === this.revision && this.fallback === attempt) this.emit({ currentTime: seconds });
   }
 
   skipTo(index: number) {
     const song = this.queue[index];
     if (!song) return;
     const run = ++this.revision;
+    this.cancelResolution();
     this.release();
     this.emit({ currentIndex: index, currentTime: 0, duration: song.duration ?? 0, isLoaded: false, isBuffering: true, playing: false });
     void this.prepare(song, run).catch(() => {
@@ -191,31 +242,40 @@ export class MixedPlaylist {
   }
 
   private async prepare(song: Song, run: number) {
+    const controller = new AbortController();
+    this.resolution = controller;
     song = linkCopies(song, this.downloaded.filter(copy => sameRecording(song, copy)));
     const knownDownloads = await candidates(this.connection, song, true);
     if (run !== this.revision) return;
     const knownRemote = await candidates(this.connection, song, false);
+    if (run !== this.revision) return;
     const attempted = new Set<string>();
     const choiceKey = (choice: Candidate) => choice.copy.id + ':' + (choice.uri ?? 'apple');
     let choices = knownDownloads;
     let attemptedRemote = false;
     const preferred = song.preferredSource ?? this.connection.library?.priority[0];
     const preferredKnown = knownRemote.filter(choice => provider(choice.copy.id) === preferred);
-    if (song.preferredSource) choices = [...knownDownloads.filter(choice => provider(choice.copy.id) === preferred), ...preferredKnown].sort((a, b) =>
-      Number(provider(b.copy.id) === preferred) - Number(provider(a.copy.id) === preferred));
-    else if (preferredKnown.length) choices = [...knownDownloads, ...preferredKnown];
+    if (song.preferredSource) {
+      // A manual source choice takes precedence over downloads from other sources.
+      choices = [...knownDownloads.filter(choice => provider(choice.copy.id) === preferred), ...preferredKnown];
+    } else if (preferredKnown.length) {
+      choices = [...knownDownloads, ...preferredKnown];
+    }
     const attempt = async () => {
       if (run !== this.revision) return;
       this.release();
+      this.emit({ playing: false, isLoaded: false, isBuffering: this.wantsPlay });
       await this.stopped;
       if (run !== this.revision) return;
       choices = choices.filter(choice => this.connection.library?.priority.includes(provider(choice.copy.id)));
       if (!choices.length && !attemptedRemote) {
         attemptedRemote = true;
-        const matched = await resolveRecording(this.connection, song);
+        const matched = await resolveRecording(this.connection, song, false, controller.signal).catch(() => song);
+        if (run !== this.revision) return;
         choices = [...await candidates(this.connection, matched, true), ...await candidates(this.connection, matched, false)]
           .filter(choice => !attempted.has(choiceKey(choice)));
-        if (song.preferredSource) choices.sort((a, b) => Number(provider(b.copy.id) === preferred) - Number(provider(a.copy.id) === preferred));
+        if (song.preferredSource) choices.sort((a, b) =>
+          Number(provider(b.copy.id) === preferred) - Number(provider(a.copy.id) === preferred));
         if (run !== this.revision) return;
       }
       choices = choices.filter(choice => this.connection.library?.priority.includes(provider(choice.copy.id)));
@@ -233,7 +293,7 @@ export class MixedPlaylist {
         });
       };
       this.fallback = retry;
-      this.timer = setTimeout(retry, 15000);
+      this.watch(retry, true);
       try {
         if (choice.uri) {
           this.loadAudio(choice.uri, song, position, retry);
@@ -242,8 +302,20 @@ export class MixedPlaylist {
           this.appleId = copy.libraryId ?? copy.catalogId ?? rawId(copy.id);
           const autoplay = this.wantsPlay;
           await appleMusic.load(this.appleId, !!copy.libraryId, position, autoplay);
-          if (this.fallback === retry && autoplay !== this.wantsPlay) {
-            if (this.wantsPlay) this.play(); else this.pause();
+          if (run !== this.revision || this.fallback !== retry) return;
+          this.appleReady = true;
+          if (this.currentTime !== position) {
+            await appleMusic.seek(this.currentTime);
+            if (run !== this.revision || this.fallback !== retry) return;
+          }
+          const desired = this.wantsPlay;
+          if (this.appleStatus && autoplay === desired) this.onApple(this.appleStatus);
+          else {
+            this.watch(retry, this.wantsPlay);
+            this.emit({ isLoaded: true, isBuffering: this.wantsPlay });
+          }
+          if (this.fallback === retry && autoplay !== desired) {
+            if (desired) this.play(); else this.pause();
           }
         }
       } catch { retry(); }
@@ -255,27 +327,38 @@ export class MixedPlaylist {
     const player = createAudioPlayer({ uri });
     this.native = player;
     player.volume = this.volume;
-    let resume = position;
+    this.resumePosition = position > 0 ? position : undefined;
+    let seeking = false;
     this.subscription = player.addListener('playbackStatusUpdate', status => {
-      if (this.native !== player) return;
+      if (this.native !== player || this.fallback !== retry) return;
       if (status.error) return retry();
+      if (seeking) return;
       if (status.didJustFinish) return this.finish();
-      if (status.isLoaded) {
-        clearTimeout(this.timer);
-        if (resume > 0) {
-          const seek = resume;
-          resume = 0;
-          void player.seekTo(seek).then(() => { if (this.native === player && this.wantsPlay) player.play(); }).catch(retry);
-          return;
-        }
+      if (status.isLoaded && this.resumePosition !== undefined) {
+        const seek = this.resumePosition;
+        seeking = true;
+        void player.seekTo(seek).then(() => {
+          if (this.native !== player || this.fallback !== retry) return;
+          seeking = false;
+          if (this.resumePosition !== seek) return;
+          this.resumePosition = undefined;
+          this.emit({ currentTime: seek, isLoaded: true, isBuffering: this.wantsPlay });
+          if (this.wantsPlay) player.play();
+        }).catch(retry);
+        return;
       }
-      this.emit({ playing: status.playing, isLoaded: status.isLoaded, isBuffering: status.isBuffering,
+      if (status.playing && !this.state.playing && this.state.isLoaded) this.wantsPlay = true;
+      else if (!status.playing && this.state.playing && !status.isBuffering && status.timeControlStatus === 'paused') this.wantsPlay = false;
+      const waiting = this.wantsPlay && (status.isBuffering || !status.playing);
+      if (status.isLoaded && status.currentTime > this.currentTime + 0.02) this.watch(retry, false);
+      this.watch(retry, !status.isLoaded || waiting || (this.wantsPlay && status.playing));
+      this.emit({ playing: status.playing, isLoaded: status.isLoaded, isBuffering: waiting,
         duration: status.duration || this.duration, currentTime: status.isLoaded ? status.currentTime : this.currentTime });
     });
     player.setActiveForLockScreen(true, { title: song.title, albumTitle: song.album, artist: song.artist,
       artworkUrl: song.coverArt ? getArtworkUrl(this.connection, song.coverArt, 400) : undefined });
     void appleMusic.setTransport(true).catch(() => {});
     void appleMusic.setFavorite(true, !!song.starred).catch(() => {});
-    if (this.wantsPlay && !resume) player.play();
+    if (this.wantsPlay && this.resumePosition === undefined) player.play();
   }
 }

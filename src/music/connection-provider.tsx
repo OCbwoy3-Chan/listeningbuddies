@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type P
 import { AppState, Platform } from 'react-native';
 import type { MMKV } from 'react-native-mmkv';
 
-import { appleMusic } from './apple-music';
+import { appleMusic, type AppleMusicStatus } from './apple-music';
 import { connectToNavidrome, createConnection, type NavidromeConnection } from './navidrome';
 import { createLibraryConnection, sourceId } from './sources';
 
@@ -22,6 +22,7 @@ type ConnectionContextValue = {
   apple: boolean;
   appleEnabled: boolean;
   appleCanPlay: boolean;
+  appleStatus: AppleMusicStatus | null;
   priority: string[];
   enrichment: EnrichmentSource[];
   loading: boolean;
@@ -73,12 +74,14 @@ function validConnection(value: NavidromeConnection | null | undefined): value i
 export function ConnectionProvider({ children }: PropsWithChildren) {
   const client = useQueryClient();
   const [registry, setRegistry] = useState(emptyRegistry);
-  const [appleStatus, setAppleStatus] = useState({ authorized: false, canPlay: false });
+  const [appleStatus, setAppleStatus] = useState<AppleMusicStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const operation = useRef(false);
+  const appleEnabledRef = useRef(false);
+  const appleCheck = useRef(0);
   const multiSource = Platform.OS === 'ios';
-  const apple = multiSource && registry.appleEnabled && appleStatus.authorized;
+  const apple = multiSource && registry.appleEnabled && appleStatus?.apiAvailable === true;
   const connection = useMemo(() => multiSource
     ? createLibraryConnection(registry.servers, apple, registry.priority, registry.enrichment, registry.account)
     : registry.servers[0] ?? null, [multiSource, registry.servers, apple, registry.priority, registry.enrichment, registry.account]);
@@ -86,13 +89,10 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let active = true;
     async function refreshAppleStatus() {
-      if (!multiSource || operation.current) return;
-      try {
-        const status = await appleMusic.status();
-        if (active && !operation.current) setAppleStatus(status);
-      } catch {
-        // A missing entitlement or unavailable native module must not block Navidrome.
-      }
+      if (!multiSource || operation.current || !appleEnabledRef.current) return;
+      const check = ++appleCheck.current;
+      const status = await appleMusic.status();
+      if (active && check === appleCheck.current && appleEnabledRef.current) setAppleStatus(status);
     }
     async function restore() {
       try {
@@ -117,8 +117,11 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
           if (multiSource) mmkv.set(registryKey, JSON.stringify(next));
         }
         if (multiSource) mmkv.set(registryKey, JSON.stringify(next));
-        if (active) setRegistry(next);
-        if (next.appleEnabled) await refreshAppleStatus();
+        if (active) {
+          appleEnabledRef.current = next.appleEnabled;
+          setRegistry(next);
+          if (next.appleEnabled) void refreshAppleStatus();
+        }
       } catch {
         // Allow reconnecting if the saved credentials cannot be read.
       } finally {
@@ -141,6 +144,7 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
       else mmkv.remove(storageKey);
     }
     await client.cancelQueries({ queryKey: ['navidrome'] });
+    appleEnabledRef.current = normalized.appleEnabled;
     setRegistry(normalized);
     void client.invalidateQueries({ queryKey: ['navidrome'] });
   }
@@ -192,12 +196,14 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
   async function setAppleEnabled(enabled: boolean) {
     if (!multiSource) return;
     await operate(async () => {
+      ++appleCheck.current;
       if (enabled) {
         const status = await appleMusic.authorize();
         setAppleStatus(status);
-        if (!status.authorized) throw new Error('Apple Music authorization denied');
+        if (!status.apiAvailable) return;
       }
       await save({ ...registry, appleEnabled: enabled });
+      if (!enabled) setAppleStatus(null);
     });
   }
 
@@ -211,7 +217,7 @@ export function ConnectionProvider({ children }: PropsWithChildren) {
 
   return <ConnectionContext.Provider value={{
     connection, servers: registry.servers, apple, appleEnabled: registry.appleEnabled,
-    appleCanPlay: apple && appleStatus.canPlay, priority: registry.priority, enrichment: registry.enrichment,
+    appleStatus, appleCanPlay: apple && appleStatus?.canPlay === true, priority: registry.priority, enrichment: registry.enrichment,
     loading, busy, connect, disconnect, reconnect, setAppleEnabled, setPriority, setEnrichment,
   }}>{children}</ConnectionContext.Provider>;
 }

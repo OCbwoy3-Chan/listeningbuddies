@@ -119,6 +119,7 @@ export async function appleSearch(library: Library, term: string, saved: boolean
   if (signal?.aborted) throw new Error('Cancelled');
   const path = base + '/search?types=' + types + '&limit=25&term=' + encodeURIComponent(term);
   const response: Search = saved ? await appleMusic.get(path) : await memoryLookup('apple-api:' + path, () => appleMusic.get<Search>(path));
+  if (signal?.aborted) throw new Error('Cancelled');
   const results = (kind: string) => response.results?.[prefix + kind]?.data ?? [];
   return { song: songs(results('songs')), artist: results('artists').map(artist), album: results('albums').map(album) };
 }

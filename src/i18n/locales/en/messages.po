@@ -46,7 +46,7 @@ msgstr "Account"
 msgid "Account permissions"
 msgstr "Account permissions"
 
-#: src/components/music-source-settings.ios.tsx:168
+#: src/components/music-source-settings.ios.tsx:190
 msgid "Add Navidrome Account"
 msgstr "Add Navidrome Account"
 
@@ -96,13 +96,29 @@ msgstr "All-time plays"
 msgid "Allow listening status access below to share the track currently playing."
 msgstr "Allow listening status access below to share the track currently playing."
 
-#: src/components/music-source-settings.ios.tsx:180
+#: src/components/music-source-settings.ios.tsx:204
 msgid "Always first"
 msgstr "Always first"
 
 #: src/components/navidrome-share.tsx:35
 #~ msgid "Anyone with this link can access the shared media for 7 days, without a Navidrome account."
 #~ msgstr "Anyone with this link can access the shared media for 7 days, without a Navidrome account."
+
+#: src/components/music-source-settings.ios.tsx:148
+msgid "Apple Music access denied"
+msgstr "Apple Music access denied"
+
+#: src/components/music-source-settings.ios.tsx:149
+msgid "Apple Music access restricted"
+msgstr "Apple Music access restricted"
+
+#: src/components/music-source-settings.ios.tsx:154
+msgid "Apple Music API authorization or service error"
+msgstr "Apple Music API authorization or service error"
+
+#: src/components/music-source-settings.ios.tsx:155
+msgid "Apple Music requires a supported iOS development build"
+msgstr "Apple Music requires a supported iOS development build"
 
 #: src/app/account/_layout.tsx:38
 #: src/components/atproto-settings.tsx:123
@@ -144,7 +160,7 @@ msgstr "AT Protocol"
 msgid "ATProto handle"
 msgstr "ATProto handle"
 
-#: src/components/music-source-settings.ios.tsx:148
+#: src/components/music-source-settings.ios.tsx:150
 msgid "Authorization required"
 msgstr "Authorization required"
 
@@ -165,7 +181,7 @@ msgstr "Authorize permissions"
 #~ msgstr "Authorize profile access"
 
 #: src/components/atproto-settings.tsx:85
-#: src/components/music-source-settings.ios.tsx:147
+#: src/components/music-source-settings.ios.tsx:146
 msgid "Authorized"
 msgstr "Authorized"
 
@@ -209,8 +225,7 @@ msgstr "Cached statistics need a refresh"
 #: src/components/music-source-settings.ios.tsx:91
 #: src/components/music-source-settings.ios.tsx:103
 #: src/components/music-source-settings.ios.tsx:111
-#: src/components/music-source-settings.ios.tsx:123
-#: src/components/music-source-settings.ios.tsx:196
+#: src/components/music-source-settings.ios.tsx:220
 #: src/components/navidrome-settings.tsx:19
 #: src/components/navidrome-settings.tsx:30
 #: src/components/navidrome-settings.tsx:38
@@ -225,7 +240,7 @@ msgid "Cancel Download"
 msgstr "Cancel Download"
 
 #: src/components/music-source-settings.ios.tsx:92
-#: src/components/music-source-settings.ios.tsx:164
+#: src/components/music-source-settings.ios.tsx:186
 #: src/components/navidrome-settings.tsx:67
 #: src/components/navidrome-settings.tsx:84
 msgid "Change Server"
@@ -239,6 +254,10 @@ msgstr "Check your Navidrome connection and available storage."
 msgid "Check your Navidrome connection and try again."
 msgstr "Check your Navidrome connection and try again."
 
+#: src/components/music-source-settings.ios.tsx:156
+msgid "Checking Apple Music…"
+msgstr "Checking Apple Music…"
+
 #: src/teal/screens.tsx:529
 msgid "Choose a version from your library"
 msgstr "Choose a version from your library"
@@ -247,14 +266,14 @@ msgstr "Choose a version from your library"
 msgid "Choose which additional fields are included in new scrobbles. Listens already queued keep their original metadata."
 msgstr "Choose which additional fields are included in new scrobbles. Listens already queued keep their original metadata."
 
-#: src/components/music-source-settings.ios.tsx:141
-#: src/components/music-source-settings.ios.tsx:195
-#: src/components/music-source-settings.ios.tsx:197
-#: src/components/music-source-settings.ios.tsx:200
+#: src/components/music-source-settings.ios.tsx:138
+#: src/components/music-source-settings.ios.tsx:219
+#: src/components/music-source-settings.ios.tsx:221
+#: src/components/music-source-settings.ios.tsx:224
 msgid "Clear Caches"
 msgstr "Clear Caches"
 
-#: src/components/music-source-settings.ios.tsx:200
+#: src/components/music-source-settings.ios.tsx:224
 msgid "Clearing…"
 msgstr "Clearing…"
 
@@ -275,7 +294,7 @@ msgstr "Collection unavailable"
 msgid "Community"
 msgstr "Community"
 
-#: src/components/music-source-settings.ios.tsx:170
+#: src/components/music-source-settings.ios.tsx:192
 msgid "Connect"
 msgstr "Connect"
 
@@ -339,10 +358,14 @@ msgid "Could not authorize access. Check that your PDS supports the requested pe
 msgstr "Could not authorize access. Check that your PDS supports the requested permissions and try again."
 
 #: src/components/music-source-settings.ios.tsx:122
-msgid "Could not authorize Apple Music. Allow media and Apple Music access in Settings and try again."
-msgstr "Could not authorize Apple Music. Allow media and Apple Music access in Settings and try again."
+#~ msgid "Could not authorize Apple Music. Allow media and Apple Music access in Settings and try again."
+#~ msgstr "Could not authorize Apple Music. Allow media and Apple Music access in Settings and try again."
 
-#: src/components/music-source-settings.ios.tsx:141
+#: src/components/music-source-settings.ios.tsx:153
+msgid "Could not check Apple Music subscription"
+msgstr "Could not check Apple Music subscription"
+
+#: src/components/music-source-settings.ios.tsx:138
 msgid "Could not clear caches. Try again."
 msgstr "Could not clear caches. Try again."
 
@@ -390,8 +413,8 @@ msgstr "Could not load your music library."
 #~ msgid "Could not load your Navidrome library."
 #~ msgstr "Could not load your Navidrome library."
 
-#: src/music/player-provider.tsx:571
-#: src/music/player-provider.tsx:861
+#: src/music/player-provider.tsx:579
+#: src/music/player-provider.tsx:871
 msgid "Could not play this song. Check your music sources and try again."
 msgstr "Could not play this song. Check your music sources and try again."
 
@@ -399,6 +422,10 @@ msgstr "Could not play this song. Check your music sources and try again."
 #: src/components/library-songs.tsx:57
 msgid "Could not play this song. Check your Navidrome connection and try again."
 msgstr "Could not play this song. Check your Navidrome connection and try again."
+
+#: src/components/music-source-settings.ios.tsx:151
+msgid "Could not reach Apple Music"
+msgstr "Could not reach Apple Music"
 
 #: src/music/downloads-provider.tsx:92
 msgid "Could not remove all downloads"
@@ -410,8 +437,9 @@ msgstr "Could not restore your saved session. Try again."
 
 #: src/app/account/_layout.tsx:22
 #: src/components/atproto-settings.tsx:219
-#: src/components/music-source-settings.ios.tsx:130
-#: src/components/music-source-settings.ios.tsx:172
+#: src/components/music-source-settings.ios.tsx:122
+#: src/components/music-source-settings.ios.tsx:127
+#: src/components/music-source-settings.ios.tsx:196
 msgid "Could not save your settings. Try again."
 msgstr "Could not save your settings. Try again."
 
@@ -448,10 +476,14 @@ msgstr "Create scrobbles"
 msgid "Default order"
 msgstr "Default order"
 
+#: src/components/music-source-settings.ios.tsx:193
+msgid "Diagnostics"
+msgstr "Diagnostics"
+
 #: src/components/music-source-settings.ios.tsx:110
 #: src/components/music-source-settings.ios.tsx:112
-#: src/components/music-source-settings.ios.tsx:165
-#: src/components/music-source-settings.ios.tsx:171
+#: src/components/music-source-settings.ios.tsx:187
+#: src/components/music-source-settings.ios.tsx:195
 #: src/components/navidrome-settings.tsx:85
 msgid "Disconnect"
 msgstr "Disconnect"
@@ -460,7 +492,7 @@ msgstr "Disconnect"
 msgid "Discover music together"
 msgstr "Discover music together"
 
-#: src/components/music-source-settings.ios.tsx:192
+#: src/components/music-source-settings.ios.tsx:216
 msgid "Done"
 msgstr "Done"
 
@@ -469,11 +501,11 @@ msgid "Download"
 msgstr "Download"
 
 #: src/app/(tabs)/library/collection.tsx:125
-#: src/components/music-source-settings.ios.tsx:178
+#: src/components/music-source-settings.ios.tsx:202
 msgid "Downloaded Music"
 msgstr "Downloaded Music"
 
-#: src/components/music-source-settings.ios.tsx:176
+#: src/components/music-source-settings.ios.tsx:200
 msgid "Downloaded music always plays first. Drag connected sources into the order you prefer."
 msgstr "Downloaded music always plays first. Drag connected sources into the order you prefer."
 
@@ -481,7 +513,7 @@ msgstr "Downloaded music always plays first. Drag connected sources into the ord
 #~ msgid "Downloading…"
 #~ msgstr "Downloading…"
 
-#: src/components/music-source-settings.ios.tsx:192
+#: src/components/music-source-settings.ios.tsx:216
 msgid "Edit Priority"
 msgstr "Edit Priority"
 
@@ -562,6 +594,10 @@ msgstr "Included"
 msgid "Included with every listen"
 msgstr "Included with every listen"
 
+#: src/components/music-source-settings.ios.tsx:161
+msgid "Installed bundle identifier"
+msgstr "Installed bundle identifier"
+
 #: src/i18n/messages.ts:7
 msgid "Library"
 msgstr "Library"
@@ -608,7 +644,7 @@ msgstr "Load more songs"
 msgid "Lyrics"
 msgstr "Lyrics"
 
-#: src/components/music-source-settings.ios.tsx:187
+#: src/components/music-source-settings.ios.tsx:211
 msgid "Metadata Priority"
 msgstr "Metadata Priority"
 
@@ -639,7 +675,7 @@ msgstr "Move up"
 
 #: src/app/account/_layout.tsx:36
 #: src/app/account/index.tsx:146
-#: src/components/music-source-settings.ios.tsx:159
+#: src/components/music-source-settings.ios.tsx:181
 msgid "Music Sources"
 msgstr "Music Sources"
 
@@ -691,7 +727,7 @@ msgstr "No upcoming songs"
 msgid "Not authorized"
 msgstr "Not authorized"
 
-#: src/components/music-source-settings.ios.tsx:148
+#: src/components/music-source-settings.ios.tsx:156
 msgid "Not connected"
 msgstr "Not connected"
 
@@ -720,7 +756,7 @@ msgstr "Open account"
 msgid "Open player"
 msgstr "Open player"
 
-#: src/components/music-source-settings.ios.tsx:124
+#: src/components/music-source-settings.ios.tsx:194
 msgid "Open Settings"
 msgstr "Open Settings"
 
@@ -751,16 +787,17 @@ msgstr "Play Next"
 msgid "Playback position"
 msgstr "Playback position"
 
-#: src/components/music-source-settings.ios.tsx:176
+#: src/components/music-source-settings.ios.tsx:200
 msgid "Playback Priority"
 msgstr "Playback Priority"
 
 #: src/components/music-source-settings.ios.tsx:147
+#: src/components/music-source-settings.ios.tsx:163
 msgid "Playback subscription unavailable"
 msgstr "Playback subscription unavailable"
 
-#: src/music/player-provider.tsx:571
-#: src/music/player-provider.tsx:861
+#: src/music/player-provider.tsx:579
+#: src/music/player-provider.tsx:871
 msgid "Playback unavailable"
 msgstr "Playback unavailable"
 
@@ -814,8 +851,8 @@ msgstr "Recent Listens"
 #~ msgid "Recently played"
 #~ msgstr "Recently played"
 
-#: src/components/music-source-settings.ios.tsx:162
-#: src/components/music-source-settings.ios.tsx:170
+#: src/components/music-source-settings.ios.tsx:184
+#: src/components/music-source-settings.ios.tsx:192
 msgid "Reconnect"
 msgstr "Reconnect"
 
@@ -827,7 +864,7 @@ msgstr "Reconnect account"
 msgid "Refresh statistics"
 msgstr "Refresh statistics"
 
-#: src/components/music-source-settings.ios.tsx:195
+#: src/components/music-source-settings.ios.tsx:219
 msgid "Remove cached artwork and metadata?"
 msgstr "Remove cached artwork and metadata?"
 
@@ -951,7 +988,7 @@ msgstr "Shuffle"
 #: src/app/account/index.tsx:114
 #: src/components/music-source-settings.ios.tsx:70
 #: src/components/music-source-settings.ios.tsx:104
-#: src/components/music-source-settings.ios.tsx:163
+#: src/components/music-source-settings.ios.tsx:185
 #: src/components/navidrome-settings.tsx:40
 #: src/teal/screens.tsx:167
 msgid "Sign In"
@@ -1002,7 +1039,7 @@ msgstr "Songs"
 msgid "Sort songs"
 msgstr "Sort songs"
 
-#: src/components/music-source-settings.ios.tsx:194
+#: src/components/music-source-settings.ios.tsx:218
 msgid "Storage"
 msgstr "Storage"
 
@@ -1021,7 +1058,7 @@ msgstr "teal.fm AppView URL"
 msgid "The app uses this AppView for charts, listening history and music statistics."
 msgstr "The app uses this AppView for charts, listening history and music statistics."
 
-#: src/components/music-source-settings.ios.tsx:194
+#: src/components/music-source-settings.ios.tsx:218
 msgid "The displayed cache size is an estimate. Clearing caches removes temporary music files, artwork and metadata. Your downloaded songs are kept."
 msgstr "The displayed cache size is an estimate. Clearing caches removes temporary music files, artwork and metadata. Your downloaded songs are kept."
 
@@ -1083,7 +1120,7 @@ msgstr "Track name, artist and listening time identify your listen. MusicBrainz 
 msgid "Track number"
 msgstr "Track number"
 
-#: src/components/music-source-settings.ios.tsx:187
+#: src/components/music-source-settings.ios.tsx:211
 msgid "Track tags take precedence. Drag sources into the order you prefer for filling in missing metadata."
 msgstr "Track tags take precedence. Drag sources into the order you prefer for filling in missing metadata."
 
@@ -1129,6 +1166,10 @@ msgstr "Update your development build to enable music playback."
 #: src/components/library-songs.tsx:51
 #~ msgid "Update your development build to enable Navidrome playback."
 #~ msgstr "Update your development build to enable Navidrome playback."
+
+#: src/components/music-source-settings.ios.tsx:167
+msgid "Verify that MusicKit is enabled for the installed app’s bundle identifier in the Apple Developer portal. Sideloading can change this identifier."
+msgstr "Verify that MusicKit is enabled for the installed app’s bundle identifier in the Apple Developer portal. Sideloading can change this identifier."
 
 #: src/app/player.tsx:519
 msgid "Volume"
