@@ -46,8 +46,12 @@ export function useHomeRecommendations() {
         getSongs(library, 0, signal),
       ]);
       const pages = [...first];
-      for (let offset = pageSize; offset < pageSize * 6 && pages.length === offset; offset += pageSize) {
-        pages.push(...await getSongs(library, offset, signal).catch(() => []));
+      let more = first.more;
+      for (let offset = pageSize; offset < pageSize * 6 && more; offset += pageSize) {
+        const next = await getSongs(library, offset, signal).catch(() => null);
+        if (!next) break;
+        pages.push(...next);
+        more = next.more;
       }
       const matches = history.map(play => {
         return pages.find(song => (play.recordingMbId && [song.recordingMbId, song.musicBrainzId].includes(play.recordingMbId)) ||

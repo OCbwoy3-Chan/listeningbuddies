@@ -38,8 +38,8 @@ export default function HomeScreen() {
     {loading || (connection && recommendations.isPending) ? <ActivityIndicator color={palette.accent} style={a.m_xl} />
       : !connection ? <View style={[a.m_xl, a.p_lg, a.gap_md, a.rounded_xl, { backgroundColor: palette.surface }]}>
         <AppText variant="title">Your music lives here</AppText>
-        <AppText tone="secondary">Connect Navidrome to explore your library.</AppText>
-        <AppButton label="Connect Navidrome" onPress={() => router.push(accountHref)} />
+        <AppText tone="secondary">Connect a music source to explore your library.</AppText>
+        <AppButton label="Connect Music Source" onPress={() => router.push(accountHref)} />
       </View> : recommendations.isError ? <View style={[a.m_xl, a.gap_md]}>
         <AppText tone="secondary">Could not load your library.</AppText>
         <AppButton label="Try again" onPress={() => void recommendations.refetch()} />

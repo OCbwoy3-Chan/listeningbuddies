@@ -33,6 +33,7 @@ export default function AccountLayout() {
       headerBackButtonDisplayMode: 'minimal',
     }}>
       <Stack.Screen name="index" options={{ headerShown: false, title: 'Account' }} />
+      <Stack.Screen name="music-sources" options={{ title: _(msg`Music Sources`) }} />
       <Stack.Screen name="at-protocol" options={{ title: _(msg`AT Protocol`) }} />
       <Stack.Screen name="app-view" options={{ title: _(msg`AppView`) }} />
       <Stack.Screen name="scrobble-metadata" options={{ title: _(msg`Scrobble Metadata`) }} />

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { Platform, Alert } from 'react-native';
 import { useConnection } from './connection-provider';
+import { libraryAccount, legacySource, provider, scoped } from './sources';
 import { libraryStorage } from './library-preferences';
 import type { NavidromeSong } from './navidrome';
 
@@ -36,7 +37,7 @@ type PinState = { pins: LibraryPin[]; ready: boolean; toggle: (item: PinItem, pi
 const Context = createContext<PinState | null>(null);
 export function LibraryPinsProvider({ children }: PropsWithChildren) {
   const { connection } = useConnection();
-  const key = connection ? JSON.stringify([connection.server, connection.username, 'pins']) : null;
+  const key = connection ? JSON.stringify([...libraryAccount(connection), 'pins']) : null;
   const [snapshot, setSnapshot] = useState<{ key: string; pins: LibraryPin[] }>();
   const current = useRef(snapshot);
   const activeKey = useRef(key);
@@ -57,6 +58,16 @@ export function LibraryPinsProvider({ children }: PropsWithChildren) {
         await writes.current;
         const raw = Platform.OS === 'web' ? localStorage.getItem(key) : (await libraryStorage()).getString(key);
         const pins = decode(raw);
+        if (connection?.library) {
+          const scope = (id: string) => provider(id) ? id : scoped(legacySource(connection), id);
+          for (const pin of pins) {
+            if (pin.kind === 'favorites') continue;
+            pin.id = scope(pin.id);
+            if (pin.albumId) pin.albumId = scope(pin.albumId);
+            if (pin.coverArt) pin.coverArt = scope(pin.coverArt);
+          }
+          if (raw) persist(key, pins);
+        }
         if (!active) return;
         const next = { key, pins };
         current.current = next;
@@ -65,6 +76,8 @@ export function LibraryPinsProvider({ children }: PropsWithChildren) {
       } catch { if (active) Alert.alert('Could not load library pins'); }
     })();
     return () => { active = false; };
+  // The account key identifies the legacy source throughout the registry lifetime.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const ready = !!key && snapshot?.key === key;
   function update(transform: (pins: LibraryPin[]) => LibraryPin[]) {

@@ -1,8 +1,9 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
+import { mergeSongs } from './recordings';
 import { useConnection } from './connection-provider';
-import { getSongs, pageSize, type NavidromeSong } from './navidrome';
+import { getSongs, pageSize } from './navidrome';
 
 export function useSongs() {
   const { connection } = useConnection();
@@ -10,18 +11,15 @@ export function useSongs() {
     queryKey: ['navidrome', connection?.salt, 'songs'],
     queryFn: ({ pageParam, signal }) => getSongs(connection!, pageParam, signal),
     initialPageParam: 0,
-    getNextPageParam: (lastPage, _pages, offset) => lastPage.length === pageSize ? offset + pageSize : undefined,
+    getNextPageParam: (lastPage, _pages, offset) => lastPage.more ? offset + pageSize : undefined,
     enabled: !!connection,
     staleTime: 30_000,
+    structuralSharing: false,
     retry: false,
   });
 
   const items = useMemo(() => {
-    const uniqueSongs = new Map<string, NavidromeSong>();
-    for (const page of query.data?.pages ?? []) {
-      for (const song of page) uniqueSongs.set(song.id, song);
-    }
-    return Array.from(uniqueSongs.values());
+    return mergeSongs(query.data?.pages.flat() ?? []);
   }, [query.data]);
 
   return { query, items };

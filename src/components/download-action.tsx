@@ -13,7 +13,7 @@ export function useDownloadAction() {
     return {
       label: status === 'downloaded' ? _(msg`Remove Download`) : status === 'downloading' ? _(msg`Cancel Download`) : _(msg`Download`),
       icon: status === 'downloaded' ? 'checkmark.circle.fill' : status === 'downloading' ? 'arrow.down.circle' : 'arrow.down.circle.fill',
-      disabled: !downloads.available || !items.length || (downloads.busy && status !== 'downloading'),
+      disabled: !downloads.canDownload(items) || (downloads.busy && status !== 'downloading'),
       onPress: () => {
         if (status === 'downloading') downloads.cancel();
         else if (status === 'downloaded') Alert.alert(_(msg`Remove Download`), _(msg`Remove the offline files from this device?`), [

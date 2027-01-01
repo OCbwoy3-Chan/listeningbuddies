@@ -33,7 +33,7 @@ function normalizeSong(value: unknown): NavidromeSong | null {
   if (!value || typeof value !== 'object' || !('id' in value) || typeof value.id !== 'string'
     || !('title' in value) || typeof value.title !== 'string') return null;
   const song: NavidromeSong = { id: value.id, title: value.title };
-  for (const field of ['artist', 'artistId', 'album', 'albumId', 'genre', 'coverArt', 'suffix', 'starred', 'musicBrainzId', 'recordingMbId', 'trackMbId', 'releaseMbId'] as const) {
+  for (const field of ['artist', 'artistId', 'album', 'albumId', 'genre', 'coverArt', 'suffix', 'starred', 'musicBrainzId', 'recordingMbId', 'trackMbId', 'releaseMbId', 'catalogId', 'libraryId', 'preferredSource', 'queueKey'] as const) {
     if (field in value && typeof (value as Record<string, unknown>)[field] === 'string') {
       song[field] = (value as Record<string, string>)[field];
     }
@@ -56,6 +56,7 @@ function normalizeSong(value: unknown): NavidromeSong | null {
   if ('duration' in value && typeof value.duration === 'number' && Number.isFinite(value.duration)) {
     song.duration = Math.max(0, value.duration);
   }
+  if ('copies' in value && Array.isArray(value.copies)) song.copies = value.copies.map(copy => normalizeSong({ ...copy, copies: undefined })).filter((copy): copy is NavidromeSong => copy !== null);
   return song;
 }
 

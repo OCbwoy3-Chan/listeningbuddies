@@ -8,7 +8,7 @@ import { AppButton, AppText } from '@/components/ui';
 import LibrarySongs from '@/components/library-songs';
 import { favoritesItem } from '@/music/library-pins';
 import { useConnection } from '@/music/connection-provider';
-import { getAlbums, getArtists, getPlaylists, pageSize } from '@/music/navidrome';
+import { getAlbums, mergeAlbums, getArtists, getPlaylists, pageSize } from '@/music/navidrome';
 
 export default function LibraryBrowse() {
   const segments = useSegments();
@@ -19,15 +19,16 @@ export default function LibraryBrowse() {
     queryKey: ['navidrome', connection?.salt, 'browse-albums', genre],
     queryFn: ({ pageParam, signal }) => getAlbums(connection!, genre ? 'byGenre' : 'alphabeticalByName', pageParam, signal, genre),
     initialPageParam: 0,
-    getNextPageParam: (last, _, offset) => last.length === pageSize ? offset + pageSize : undefined,
+    getNextPageParam: (last, _, offset) => last.more ? offset + pageSize : undefined,
     enabled: !!connection && kind === 'album',
+    structuralSharing: false,
   });
   const artists = useQuery({ queryKey: ['navidrome', connection?.salt, 'artists'], queryFn: ({ signal }) => getArtists(connection!, signal), enabled: !!connection && kind === 'artist' });
   const playlists = useQuery({ queryKey: ['navidrome', connection?.salt, 'playlists'], queryFn: ({ signal }) => getPlaylists(connection!, signal), enabled: !!connection && kind === 'playlist' });
   if (kind === 'song') return <><Stack.Screen options={{ title: 'Songs' }} /><LibrarySongs /></>;
   const title = genre ?? (kind === 'album' ? 'Albums' : kind === 'artist' ? 'Artists' : 'Playlists');
   const status = kind === 'album' ? albums : kind === 'artist' ? artists : playlists;
-  const items: CollectionItem[] = kind === 'album' ? (albums.data?.pages.flat() ?? []).map(item => ({ ...item, kind: 'album', subtitle: item.artist }))
+  const items: CollectionItem[] = kind === 'album' ? mergeAlbums(albums.data?.pages.flat() ?? []).map(item => ({ ...item, kind: 'album', subtitle: item.artist }))
     : kind === 'artist' ? (artists.data ?? []).map(item => ({ id: item.id, name: item.name, coverArt: item.coverArt, kind: 'artist' }))
     : [favoritesItem, ...(playlists.data ?? []).map(item => ({ ...item, kind: 'playlist' as const }))];
   const search = segments.some(segment => segment === 'search');

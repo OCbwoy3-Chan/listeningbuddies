@@ -1,0 +1,128 @@
+import { memoryLookup } from './music-cache';
+import { appleMusic } from './apple-music';
+import { appleId, rawId, type Library } from './sources';
+import type { NavidromeSong as Song, NavidromeAlbum as Album, NavidromeArtist as Artist, NavidromePlaylist as Playlist, SearchResults } from './subsonic';
+
+type Resource = {
+  id: string;
+  type: string;
+  attributes?: {
+    name?: string; artistName?: string; albumName?: string; artwork?: { url?: string };
+    durationInMillis?: number; isrc?: string; releaseDate?: string; genreNames?: string[];
+    trackNumber?: number; discNumber?: number; trackCount?: number; playParams?: { catalogId?: string };
+  };
+  relationships?: Record<string, Page>;
+};
+type Page = { data?: Resource[]; next?: string };
+type Search = { results?: Record<string, Page> };
+
+async function catalog(library: Library) {
+  library.storefront ??= appleMusic.storefront().catch(error => { library.storefront = undefined; throw error; });
+  return '/v1/catalog/' + encodeURIComponent(await library.storefront);
+}
+
+async function page(path: string, signal?: AbortSignal): Promise<Page> {
+  if (signal?.aborted) throw new Error('Cancelled');
+  const response: Page = path.startsWith('/v1/catalog/')
+    ? await memoryLookup('apple-api:' + path, () => appleMusic.get<Page>(path))
+    : await appleMusic.get<Page>(path);
+  if (signal?.aborted) throw new Error('Cancelled');
+  return response;
+}
+
+async function all(path: string, signal?: AbortSignal) {
+  const values: Resource[] = [];
+  const visited = new Set<string>();
+  while (path && !visited.has(path)) {
+    visited.add(path);
+    const result = await page(path, signal);
+    values.push(...result.data ?? []);
+    path = result.next ?? '';
+  }
+  return values;
+}
+
+const art = (item: Resource) => {
+  const url = item.attributes?.artwork?.url;
+  return url?.startsWith('https://') ? url : undefined;
+};
+const year = (item: Resource) => Number(item.attributes?.releaseDate?.slice(0, 4)) || undefined;
+function song(item: Resource): Song {
+  const linked = item.relationships?.catalog?.data?.[0];
+  const a = { ...linked?.attributes, ...item.attributes };
+  const saved = item.type === 'library-songs';
+  const catalogId = saved ? a.playParams?.catalogId ?? linked?.id : item.id;
+  const artist = item.relationships?.artists?.data?.[0];
+  const album = item.relationships?.albums?.data?.[0];
+  return {
+    id: appleId(item.id), title: a.name ?? '', artist: a.artistName, album: a.albumName,
+    artistId: artist && appleId(artist.id), albumId: album && appleId(album.id),
+    catalogId, libraryId: saved ? item.id : undefined, isrc: a.isrc,
+    coverArt: art(item) ?? (linked && art(linked)), duration: a.durationInMillis ? a.durationInMillis / 1000 : undefined,
+    year: year(item), genre: a.genreNames?.[0], discNumber: a.discNumber, track: a.trackNumber,
+  };
+}
+function album(item: Resource): Album {
+  const artist = item.relationships?.artists?.data?.[0];
+  return { id: appleId(item.id), name: item.attributes?.name ?? '', artist: item.attributes?.artistName,
+    artistId: artist && appleId(artist.id), coverArt: art(item), genre: item.attributes?.genreNames?.[0],
+    year: year(item), songCount: item.attributes?.trackCount };
+}
+function artist(item: Resource): Artist {
+  return { id: appleId(item.id), name: item.attributes?.name ?? '', coverArt: art(item) };
+}
+const songs = (items: Resource[]) => items.filter(item => ['songs', 'library-songs'].includes(item.type)).map(song);
+const libraryPath = '/v1/me/library/';
+const playlist = (item: Resource): Playlist => ({ ...artist(item), editable: false, owner: 'Apple Music' });
+
+export async function appleSongs(offset: number, signal?: AbortSignal) {
+  return songs((await page(libraryPath + 'songs?include=catalog,artists,albums&limit=50&offset=' + offset, signal)).data ?? []);
+}
+export async function appleAlbums(offset: number, limit: number, signal?: AbortSignal) {
+  return ((await page(libraryPath + 'albums?limit=' + limit + '&offset=' + offset, signal)).data ?? []).map(album);
+}
+export async function appleArtists(signal?: AbortSignal) {
+  return (await all(libraryPath + 'artists?limit=100', signal)).map(artist);
+}
+export async function applePlaylists(signal?: AbortSignal) {
+  return (await all(libraryPath + 'playlists?limit=100', signal)).map(playlist);
+}
+async function resource(library: Library, kind: string, id: string, signal?: AbortSignal) {
+  const raw = rawId(id);
+  const local = !/^\d+$/.test(raw);
+  const path = (local ? libraryPath : await catalog(library) + '/') + kind + '/' + encodeURIComponent(raw);
+  const include = kind === 'songs' ? '?include=albums,artists' + (local ? ',catalog' : '') : '';
+  const item = (await page(path + include, signal)).data?.[0];
+  if (!item) throw new Error('Apple Music item unavailable');
+  return { path, item };
+}
+export async function appleSong(library: Library, id: string, signal?: AbortSignal) {
+  return song((await resource(library, 'songs', id, signal)).item);
+}
+export async function appleAlbum(library: Library, id: string, signal?: AbortSignal): Promise<Album> {
+  const { path, item } = await resource(library, 'albums', id, signal);
+  const tracks = songs(await all(path + '/tracks', signal));
+  return { ...album(item), song: tracks.map(track => ({ ...track, albumId: id, coverArt: track.coverArt ?? art(item) })) };
+}
+export async function appleArtist(library: Library, id: string, signal?: AbortSignal): Promise<Artist> {
+  const { path, item } = await resource(library, 'artists', id, signal);
+  return { ...artist(item), album: (await all(path + '/albums', signal)).map(album) };
+}
+export async function applePlaylist(library: Library, id: string, signal?: AbortSignal): Promise<Playlist> {
+  const { path, item } = await resource(library, 'playlists', id, signal);
+  return { ...playlist(item), entry: songs(await all(path + '/tracks', signal)) };
+}
+export async function appleSearch(library: Library, term: string, saved: boolean, signal?: AbortSignal): Promise<SearchResults> {
+  const prefix = saved ? 'library-' : '';
+  const types = ['songs', 'albums', 'artists'].map(type => prefix + type).join(',');
+  const base = saved ? '/v1/me/library' : await catalog(library);
+  if (signal?.aborted) throw new Error('Cancelled');
+  const path = base + '/search?types=' + types + '&limit=25&term=' + encodeURIComponent(term);
+  const response: Search = saved ? await appleMusic.get(path) : await memoryLookup('apple-api:' + path, () => appleMusic.get<Search>(path));
+  const results = (kind: string) => response.results?.[prefix + kind]?.data ?? [];
+  return { song: songs(results('songs')), artist: results('artists').map(artist), album: results('albums').map(album) };
+}
+export async function appleByIsrc(library: Library, codes: string[], signal?: AbortSignal) {
+  const path = await catalog(library) + '/songs?filter%5Bisrc%5D=' + codes.map(encodeURIComponent).join(',');
+  return songs((await page(path, signal)).data ?? []);
+}

@@ -21,11 +21,12 @@ import TrackMenu, { type TrackAction } from '@/components/track-menu';
 import { GlassIconButton } from '@/components/ui/glass-icon-button';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { SongArtwork } from '@/components/song-artwork';
-import { collectionHref } from '@/components/track-actions';
+import { collectionHref, useSourceActions } from '@/components/track-actions';
 import { AppButton, AppText } from '@/components/ui';
 import { useConnection } from '@/music/connection-provider';
 import { getArtistCredits } from '@/music/artist-credits';
 import { addSongsToPlaylist, getAlbum, getArtist, getFavoriteSongs, getSong, getPlaylist, getPlaylists, getTopSongs, setAlbumFavorite, type NavidromeAlbum, type NavidromeSong } from '@/music/navidrome';
+import { editablePlaylist, isApple } from '@/music/sources';
 import { favoritesItem, songPin, useLibraryPins, type PinItem } from '@/music/library-pins';
 import { favoriteSongsKey, orderedAlbumSongs } from '@/music/collection-playback';
 import PinContextMenu from '@/components/library/pin-context-menu';
@@ -69,6 +70,7 @@ export default function CollectionScreen() {
   const downloads = useDownloadAction();
   const share = useTealShare();
   const player = usePlayer();
+  const sourceActions = useSourceActions();
   const dimensions = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [artworkUri, setArtworkUri] = useState<string>();
@@ -135,7 +137,7 @@ export default function CollectionScreen() {
   const play = (songId?: string, shuffle = false) => player.playCollection(songs, songId, shuffle, isPlaylist && id ? { id, name: title } : isFavorites ? { id: "home:saved-favorites", name: title } : undefined);
 
   const playlists = useQuery({ queryKey: ['navidrome', connection?.salt, 'playlists'], queryFn: ({ signal }) => getPlaylists(connection!, signal), enabled: !!connection && !!playlistSongs, retry: false });
-  const editablePlaylists = playlists.data?.filter((item) => !item.owner || item.owner === connection?.username) ?? [];
+  const editablePlaylists = playlists.data?.filter((item) => editablePlaylist(connection, item)) ?? [];
   const add = useMutation({
     mutationFn: (playlistId: string) => addSongsToPlaylist(connection!, playlistId, playlistSongs!.map((song) => song.id)),
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['navidrome', connection?.salt, 'playlist'] }); void queryClient.invalidateQueries({ queryKey: ['navidrome', connection?.salt, 'playlists'] }); },
@@ -158,7 +160,7 @@ export default function CollectionScreen() {
   const shareAction: TrackAction = { label: _(msg`Share`), icon: 'square.and.arrow.up', disabled: isAlbum ? !(album.data?.artist || remoteArtist) : isArtist ? !title : isSong ? !song.data?.artist : true, onPress: () => { if (isAlbum) share.open('album', album.data?.artist || remoteArtist || '', title); else if (isArtist) share.open('artist', title); else if (isSong) share.open('track', song.data?.artist || '', title); } };
   const shortcuts: TrackAction[] = [
     ...(downloads.available && downloadSongs.length ? [downloadAction] : []),
-    ...(isAlbum && album.data ? [{ label: album.data.starred ? _(msg`Unfavorite`) : _(msg`Favorite`), icon: (album.data.starred ? 'star.fill' : 'star') as TrackAction['icon'], disabled: favorite.isPending, onPress: () => favorite.mutate() }] : []),
+    ...(isAlbum && album.data && !isApple(id) ? [{ label: album.data.starred ? _(msg`Unfavorite`) : _(msg`Favorite`), icon: (album.data.starred ? 'star.fill' : 'star') as TrackAction['icon'], disabled: favorite.isPending, onPress: () => favorite.mutate() }] : []),
     ...(!isDownloads && !isFavorites ? [shareAction] : []),
   ];
   const pinItem: PinItem | undefined = isFavorites ? favoritesItem : isSong && song.data ? songPin(song.data) : (isAlbum || isArtist || isPlaylist) && id ? { kind: isAlbum ? "album" : isArtist ? "artist" : "playlist", id, name: title, coverArt } : undefined;
@@ -191,7 +193,7 @@ export default function CollectionScreen() {
       <View style={[a.flex_row, a.items_center, a.gap_sm, !isAlbum && { marginLeft: -tokens.space.xl }, item.id === highlightSong && theme.atoms.bg_selected]}>
         {!isAlbum && <View style={[a.items_center, styles.favoriteIndicator]}>{(isFavorites || item.starred) && <SymbolView name={{ ios: 'star.fill', android: 'star', web: 'star' }} size={11} tintColor={theme.palette.textSecondary} />}</View>}
         <PinContextMenu item={songPin(item)} search={segments.some(segment => segment === "search")} disabled={!player.available || (player.busy && !current)} onPress={() => current && !isAlbum ? router.push(pinHref(songPin(item), segments.some(segment => segment === "search"))) : current ? player.toggle() : play(item.id)} style={[a.flex_1, a.flex_row, a.items_center, a.gap_md, styles.songContent]}>{zoom => <>
-          {isAlbum ? <AppText tone={current ? 'accent' : 'secondary'} style={styles.trackNumber}>{item.track ?? (topSongsSelected ? undefined : index + 1)}</AppText> : zoom(<SongArtwork coverArt={item.coverArt} size={48} radius={tokens.borderRadius.xs} />)}
+          {isAlbum ? <AppText tone={current ? 'accent' : 'secondary'} style={styles.trackNumber}>{item.track ?? (topSongsSelected ? undefined : index + 1)}</AppText> : zoom(<SongArtwork song={item} coverArt={item.coverArt} size={48} radius={tokens.borderRadius.xs} />)}
           <View style={styles.flex}>
             <AppText variant="headline" tone={current ? 'accent' : 'primary'} numberOfLines={1}>{item.title}</AppText>
             {!!item.artist && <AppText tone="secondary" variant="subheadline" numberOfLines={1}>{item.artist}</AppText>}
@@ -200,7 +202,7 @@ export default function CollectionScreen() {
         </>}</PinContextMenu>
         {downloads.status([item]) === 'downloading' && <DownloadProgress progress={downloads.progress([item])} color={theme.palette.accent} trackColor={theme.palette.separator} size={15} />}
         {downloads.status([item]) === 'downloaded' && <SymbolView name={{ ios: 'arrow.down.circle.fill', android: 'download_done', web: 'download_done' }} size={15} tintColor={theme.palette.textSecondary} />}
-        <TrackMenu {...menuProps} tintColor={theme.palette.textSecondary} groups={[[pinToggleAction(pinStore, songPin(item)), ...(downloads.available ? [downloads.action([item])] : []), { label: _(msg`Share Song`), icon: 'square.and.arrow.up', disabled: !connection, onPress: () => share.open('track', item.artist || '', item.title) }], [{ label: _(msg`Add to Playlist`), icon: 'text.badge.plus', disabled: !connection, onPress: () => setPlaylistSongs([item]) }], queueActions([item])]} />
+        <TrackMenu {...menuProps} tintColor={theme.palette.textSecondary} groups={[[pinToggleAction(pinStore, songPin(item)), ...sourceActions(item), ...(downloads.available ? [downloads.action([item])] : []), { label: _(msg`Share Song`), icon: 'square.and.arrow.up', disabled: !connection, onPress: () => share.open('track', item.artist || '', item.title) }], [{ label: _(msg`Add to Playlist`), icon: 'text.badge.plus', disabled: !connection, onPress: () => setPlaylistSongs([item]) }], queueActions([item])]} />
         <View pointerEvents="none" style={[styles.songSeparator, { left: isAlbum ? 37 : 80, backgroundColor: theme.palette.separator }]} />
       </View>
     );

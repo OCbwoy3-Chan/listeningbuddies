@@ -28,7 +28,7 @@ export default function AppTabs() {
           a.self_center, a.flex_row, a.rounded_full, { width: '94%', maxWidth: 440, padding: 5 },
           web ? [a.absolute, { bottom: 16 }] : { marginVertical: 6, backgroundColor: palette.surface, borderColor: palette.separator, borderWidth: 1 },
         ])}>
-          <TabTrigger name="home" href="/(tabs)" asChild>
+          <TabTrigger name="home" href="/(tabs)/(home)" asChild>
             <TabButton label={_(pageMessages.home)} icon={{ android: 'home', web: 'home' }} />
           </TabTrigger>
           <TabTrigger name="community" href={communityHref} asChild>

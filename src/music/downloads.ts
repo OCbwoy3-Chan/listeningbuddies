@@ -3,6 +3,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { Platform } from 'react-native';
 
 import { getStreamUrl, navidromeUrl, type NavidromeConnection, type NavidromeSong } from './navidrome';
+import { availableCopies, isApple, provider, rawId, serverFor, sourceId, withSource } from './sources';
 
 const digest = (value: string) => bytesToHex(sha256(utf8ToBytes(value)));
 export const nativeDownloadsSupported = Platform.OS === 'ios' || Platform.OS === 'android';
@@ -34,7 +35,30 @@ export async function localDownloadUri(connection: NavidromeConnection, id: stri
   try { return (await readRecord(connection, id))?.audio.uri; } catch { return undefined; }
 }
 
+export function downloadableCopies(connection: NavidromeConnection, song: NavidromeSong) {
+  return availableCopies(connection, song).filter(copy => !isApple(copy.id)).map(copy => {
+    if (!connection.library || provider(copy.id)) return copy;
+    return withSource(sourceId(serverFor(connection, copy.id)), copy);
+  });
+}
+
+export function downloadSource(connection: NavidromeConnection, song: NavidromeSong) {
+  const server = serverFor(connection, song.id);
+  const { copies, preferredSource, queueKey, ...track } = song;
+  // Keep the existing per-account directory and raw Subsonic IDs on disk.
+  const id = (value?: string) => value === undefined ? undefined : rawId(value);
+  return { server, song: {
+    ...track, id: rawId(song.id), coverArt: id(song.coverArt), albumId: id(song.albumId), artistId: id(song.artistId),
+    artists: song.artists?.map(artist => ({ ...artist, id: rawId(artist.id) })),
+  } };
+}
+
 export async function listDownloads(connection: NavidromeConnection): Promise<NavidromeSong[]> {
+  if (connection.library) {
+    const results = await Promise.all([...connection.library.servers.entries()].map(async ([id, server]) =>
+      (await listDownloads(server)).map(song => withSource(id, song))));
+    return results.flat();
+  }
   if (!nativeDownloadsSupported) return [];
   const { directory, File } = await getFiles(connection);
   if (!directory.exists) return [];

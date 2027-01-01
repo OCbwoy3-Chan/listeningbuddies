@@ -1,0 +1,68 @@
+import { requireOptionalNativeModule } from 'expo';
+import { Platform } from 'react-native';
+
+export type AppleMusicStatus = { authorized: boolean; canPlay: boolean };
+
+export type AppleMusicEvent = {
+  type: 'status' | 'ended' | 'error' | 'favorite' | 'next' | 'previous';
+  playing?: boolean;
+  position?: number;
+  duration?: number;
+  id?: string;
+  message?: string;
+};
+
+type AppleMusicNativeModule = {
+  status(): Promise<AppleMusicStatus>;
+  authorize(): Promise<AppleMusicStatus>;
+  storefront(): Promise<string>;
+  get(path: string): Promise<string>;
+  addToLibrary(id: string): Promise<void>;
+  load(id: string, library: boolean, position: number, autoplay: boolean): Promise<void>;
+  play(): Promise<void>;
+  pause(): Promise<void>;
+  stop(): Promise<void>;
+  seek(seconds: number): Promise<void>;
+  setFavorite(enabled: boolean, active: boolean): Promise<void>;
+  setTransport(enabled: boolean): Promise<void>;
+  addListener(event: 'onMusicEvent', listener: (event: AppleMusicEvent) => void): { remove(): void };
+};
+
+const nativeModule = Platform.OS === 'ios'
+  ? requireOptionalNativeModule<AppleMusicNativeModule>('ListeningBuddiesAppleMusic')
+  : null;
+
+const unavailable: AppleMusicStatus = { authorized: false, canPlay: false };
+
+function native(): AppleMusicNativeModule {
+  if (!nativeModule) throw new Error('Apple Music requires a supported iOS development build.');
+  return nativeModule;
+}
+
+export const appleMusic = {
+  available: nativeModule !== null,
+  async status() { return nativeModule?.status() ?? unavailable; },
+  async authorize() { return native().authorize(); },
+  async storefront() { return native().storefront(); },
+  async get<T = ReturnType<typeof JSON.parse>>(path: string): Promise<T> {
+    return JSON.parse(await native().get(path));
+  },
+  async addToLibrary(id: string) { return native().addToLibrary(id); },
+  async load(id: string, library: boolean, position: number, autoplay: boolean) {
+    return native().load(id, library, position, autoplay);
+  },
+  async play() { return native().play(); },
+  async pause() { return native().pause(); },
+  async stop() { return native().stop(); },
+  async seek(seconds: number) { return native().seek(seconds); },
+  async setFavorite(enabled: boolean, active: boolean) {
+    await nativeModule?.setFavorite(enabled, active);
+  },
+  async setTransport(enabled: boolean) {
+    await nativeModule?.setTransport(enabled);
+  },
+  subscribe(listener: (event: AppleMusicEvent) => void) {
+    const subscription = nativeModule?.addListener('onMusicEvent', listener);
+    return () => subscription?.remove();
+  },
+};

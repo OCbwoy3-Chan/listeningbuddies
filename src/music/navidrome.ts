@@ -1,235 +1,186 @@
-import { md5 } from '@noble/hashes/legacy.js';
-import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+// Compatibility facade for the existing screens. Transport calls below always use
+// a real account and the provider's raw ID, never the unified connection.
+import * as api from './subsonic';
+import type { NavidromeConnection as Connection, NavidromeSong as Song, NavidromeAlbum as Album, NavidromeArtist as Artist, NavidromePlaylist as Playlist, SearchResults } from './subsonic';
+import { appleAlbum, appleAlbums, appleArtist, appleArtists, applePlaylist, applePlaylists, appleSearch, appleSong, appleSongs } from './apple-catalog';
+import { isApple, provider, rawId, serverFor, sourceId, withSource, scoped, type Library } from './sources';
+import { mergeSongs, normalize, resolveRecording } from './recordings';
+import { cached, remember } from './music-cache';
+import { favoriteSongs, withFavorite } from './favorites';
 
-import { getOAuthClient } from '@/auth/client';
+export type { NavidromeConnection, NavidromeAlbum, NavidromeArtist, NavidromeSong, NavidromePlaylist, NavidromeGenre, LyricLine, SearchResults } from './subsonic';
+export { createConnection, connectToNavidrome, normalizeServer, pageSize, navidromeUrl, getStreamUrl } from './subsonic';
+export { setSongFavorite } from './favorites';
 
-export type NavidromeConnection = {
-  server: string;
-  username: string;
-  salt: string;
-  token: string;
-};
-
-export type NavidromeSong = {
-  id: string;
-  title: string;
-  artist?: string;
-  artistId?: string;
-  artists?: { id: string; name: string; musicBrainzId?: string }[];
-  album?: string;
-  albumId?: string;
-  track?: number;
-  discNumber?: number;
-  year?: number;
-  genre?: string;
-  playCount?: number;
-  coverArt?: string;
-  duration?: number;
-  musicBrainzId?: string;
-  recordingMbId?: string;
-  trackMbId?: string;
-  releaseMbId?: string;
-  isrc?: string[] | string;
-  suffix?: string;
-  size?: number;
-  starred?: string;
-};
-
-export type NavidromeAlbum = { id: string; name: string; artist?: string; artistId?: string; artists?: { id: string; name: string; musicBrainzId?: string }[]; coverArt?: string; year?: number; genre?: string; starred?: string; songCount?: number; song?: NavidromeSong[]; musicBrainzId?: string };
-export type NavidromeArtist = { id: string; name: string; coverArt?: string; album?: NavidromeAlbum[]; musicBrainzId?: string };
-export type NavidromePlaylist = { id: string; name: string; owner?: string; coverArt?: string; entry?: NavidromeSong[] };
-export type LyricLine = { value: string; start?: number };
-
-type SubsonicResponse = {
-  status: 'ok' | 'failed';
-  error?: { code: number };
-  searchResult3?: SearchResults;
-  albumList2?: { album?: NavidromeAlbum[] };
-  artists?: { index?: { artist?: NavidromeArtist[] }[] };
-  genres?: { genre?: NavidromeGenre[] };
-  song?: NavidromeSong;
-  album?: NavidromeAlbum;
-  artist?: NavidromeArtist;
-  starred2?: { song?: NavidromeSong[] };
-  similarSongs2?: { song?: NavidromeSong[] };
-  topSongs?: { song?: NavidromeSong[] };
-  playlists?: { playlist?: NavidromePlaylist[] };
-  playlist?: NavidromePlaylist;
-  shares?: { share?: { id: string; url: string; expires?: string }[] };
-  lyricsList?: { structuredLyrics?: { synced?: boolean; line?: LyricLine[] }[] };
-};
-
-export function normalizeServer(value: string) {
-  const url = new URL(value.trim());
-  if (!['https:', 'http:'].includes(url.protocol) || !url.hostname || url.username || url.password || url.search || url.hash) {
-    throw new Error('Invalid server URL');
-  }
-  return url.href.replace(/\/+$/, '');
+async function collect<T>(jobs: Promise<T>[]) {
+  const values = await Promise.allSettled(jobs);
+  const successful = values.flatMap(item => item.status === 'fulfilled' ? [item.value] : []);
+  if (!successful.length && values[0]?.status === 'rejected') throw values[0].reason;
+  return successful;
+}
+async function fromSources<T>(c: Connection, load: (server: Connection, id: string) => Promise<T[]>, apple?: (library: Library) => Promise<T[]>) {
+  const library = c.library;
+  if (!library) return [await load(c, '')];
+  const jobs = [...library.servers].map(([id, server]) => load(server, id));
+  if (library.apple && apple) jobs.push(apple(library));
+  return collect(jobs);
+}
+function scope<T extends Song | Album | Artist>(id: string, items: T[]): T[] {
+  return id ? items.map(item => withSource(id, item)) : items;
+}
+function collectionGroup(kind: 'album' | 'artist', id: string) {
+  return cached<string[]>('collection:' + kind + ':' + id) ?? [id];
 }
 
-export async function createConnection(server: string, username: string, password: string): Promise<NavidromeConnection> {
-  const salt = typeof globalThis.crypto?.getRandomValues === 'function'
-    ? bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)))
-    : await (await getOAuthClient()).runtime.generateNonce(16);
-  // Subsonic token authentication requires MD5(password + salt).
+function saveCollectionGroup(kind: 'album' | 'artist', ids: string[]) {
+  const group = [...new Set(ids)];
+  if (group.length > 1) for (const id of group) remember('collection:' + kind + ':' + id, group);
+}
+
+function mergeCollections<T extends Album | Artist>(kind: 'album' | 'artist', items: T[], keyFor: (item: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyFor(item);
+    const group = groups.get(key) ?? [];
+    const conflict = group.some(other => other.musicBrainzId && item.musicBrainzId && other.musicBrainzId !== item.musicBrainzId);
+    if (conflict) groups.set(item.id, [item]);
+    else if (!group.some(other => other.id === item.id)) groups.set(key, [...group, item]);
+  }
+  return [...groups.values()].map(group => {
+    saveCollectionGroup(kind, group.map(item => item.id));
+    return group[0];
+  });
+}
+export function mergeAlbums(items: Album[]) {
+  return mergeCollections('album', items, album => album.artist
+    ? JSON.stringify([normalize(album.artist), normalize(album.name), album.year, album.songCount])
+    : album.id);
+}
+function mergeArtists(items: Artist[]) {
+  return mergeCollections('artist', items, artist => normalize(artist.name));
+}
+
+// A merged page may have fewer than 50 distinct items, even when all sources
+// have more results. Retain the provider page boundary separately.
+function paged<T>(groups: T[][], items: T[], limit: number) {
+  return Object.assign(items, { more: groups.some(group => group.length >= limit) });
+}
+export async function getSongs(c: Connection, offset: number, signal?: AbortSignal) {
+  const groups = await fromSources(c, async (s, id) => scope(id, await api.getSongs(s, offset, signal)), () => appleSongs(offset, signal));
+  return paged(groups, mergeSongs(groups.flat()).map(withFavorite), api.pageSize);
+}
+
+export async function getAlbums(c: Connection, type: 'newest' | 'alphabeticalByName' | 'byGenre', offset: number, signal?: AbortSignal, genre?: string, limit = api.pageSize) {
+  const groups = await fromSources(c, async (s, id) => scope(id, await api.getAlbums(s, type, offset, signal, genre, limit)),
+    type === 'byGenre' ? undefined : () => appleAlbums(offset, limit, signal));
+  return paged(groups, mergeAlbums(groups.flat()), limit);
+}
+export async function getArtists(c: Connection, signal?: AbortSignal) {
+  return mergeArtists((await fromSources(c, async (s, id) => scope(id, await api.getArtists(s, signal)), () => appleArtists(signal))).flat())
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+export async function getGenres(c: Connection, signal?: AbortSignal) {
+  const groups = await fromSources(c, server => api.getGenres(server, signal));
+  return Array.from(new Map(groups.flat().map(item => [item.value, item])).values());
+}
+export async function searchLibrary(c: Connection, query: string, signal?: AbortSignal): Promise<SearchResults> {
+  const library = c.library;
+  if (!library) return api.searchLibrary(c, query, signal);
+  const jobs: Promise<SearchResults>[] = [...library.servers].map(async ([id, server]) => {
+    const result = await api.searchLibrary(server, query, signal);
+    return { song: scope(id, result.song ?? []), album: scope(id, result.album ?? []), artist: scope(id, result.artist ?? []) };
+  });
+  if (library.apple) jobs.push(appleSearch(library, query, true, signal), appleSearch(library, query, false, signal));
+  const results = await collect(jobs);
   return {
-    server: normalizeServer(server),
-    username: username.trim(),
-    salt,
-    token: bytesToHex(md5(utf8ToBytes(password + salt))),
+    song: mergeSongs(results.flatMap(result => result.song ?? [])).map(withFavorite),
+    album: mergeAlbums(results.flatMap(result => result.album ?? [])),
+    artist: mergeArtists(results.flatMap(result => result.artist ?? [])),
   };
 }
 
-export function navidromeUrl(connection: NavidromeConnection, endpoint: string, parameters: Record<string, string | string[]> = {}) {
-  const query = new URLSearchParams({
-    u: connection.username,
-    t: connection.token,
-    s: connection.salt,
-    v: '1.16.1',
-    c: 'Listening Buddies',
-    f: 'json',
+export async function getSong(c: Connection, id: string, signal?: AbortSignal) {
+  if (isApple(id) && c.library?.apple) return withFavorite(await appleSong(c.library, id, signal));
+  const song = await api.getSong(serverFor(c, id), rawId(id), signal);
+  return withFavorite(c.library ? withSource(provider(id) || sourceId(serverFor(c, id)), song) : song);
+}
+async function albumFromSource(c: Connection, id: string, signal?: AbortSignal): Promise<Album> {
+  if (isApple(id) && c.library?.apple) return appleAlbum(c.library, id, signal);
+  const server = serverFor(c, id);
+  const album = await api.getAlbum(server, rawId(id), signal);
+  const source = c.library ? sourceId(server) : '';
+  return source ? { ...withSource(source, album), song: scope(source, album.song ?? []).map(withFavorite) } : album;
+}
+export async function getAlbum(c: Connection, id: string, signal?: AbortSignal): Promise<Album> {
+  if (!c.library) return albumFromSource(c, id, signal);
+  const albums = await collect(collectionGroup('album', id).map(copy => albumFromSource(c, copy, signal)));
+  const primary = albums[0];
+  if (!primary) throw new Error('Album unavailable');
+  return { ...primary, song: mergeSongs(albums.flatMap(album => album.song ?? [])).map(withFavorite) };
+}
+async function artistFromSource(c: Connection, id: string, signal?: AbortSignal): Promise<Artist> {
+  if (isApple(id) && c.library?.apple) return appleArtist(c.library, id, signal);
+  const server = serverFor(c, id);
+  const artist = await api.getArtist(server, rawId(id), signal);
+  const source = c.library ? sourceId(server) : '';
+  return source ? { ...withSource(source, artist), album: scope(source, artist.album ?? []) } : artist;
+}
+export async function getArtist(c: Connection, id: string, signal?: AbortSignal): Promise<Artist> {
+  if (!c.library) return artistFromSource(c, id, signal);
+  const artists = await collect(collectionGroup('artist', id).map(copy => artistFromSource(c, copy, signal)));
+  const primary = artists[0];
+  if (!primary) throw new Error('Artist unavailable');
+  return { ...primary, album: mergeAlbums(artists.flatMap(artist => artist.album ?? [])) };
+}
+export async function getTopSongs(c: Connection, artist: string, signal?: AbortSignal) {
+  const groups = await fromSources(c, async (server, id) => scope(id, await api.getTopSongs(server, artist, signal)),
+    async library => (await appleSearch(library, artist, true, signal)).song?.filter(item => normalize(item.artist) === normalize(artist)) ?? []);
+  return mergeSongs(groups.flat()).slice(0, 10);
+}
+export async function getSimilarSongs(c: Connection, id: string, signal?: AbortSignal) {
+  if (isApple(id)) return [];
+  return scope(provider(id), await api.getSimilarSongs(serverFor(c, id), rawId(id), signal));
+}
+export async function getFavoriteSongs(c: Connection, signal?: AbortSignal) {
+  const groups = await fromSources(c, async (s, id) => scope(id, await api.getFavoriteSongs(s, signal))).catch(error => {
+    if (!c.library) throw error;
+    return [];
   });
-  for (const [key, value] of Object.entries(parameters)) {
-    if (query.has(key)) continue;
-    for (const item of Array.isArray(value) ? value : [value]) query.append(key, item);
+  return favoriteSongs(c, groups.flat());
+}
+export async function getPlaylists(c: Connection, signal?: AbortSignal) {
+  return (await fromSources<Playlist>(c, async (s, id) => (await api.getPlaylists(s, signal)).map(list => ({
+    ...list, id: id ? scoped(id, list.id) : list.id, editable: !list.owner || list.owner === s.username,
+    coverArt: id && list.coverArt ? scoped(id, list.coverArt) : list.coverArt,
+  })), () => applePlaylists(signal))).flat();
+}
+export async function getPlaylist(c: Connection, id: string, signal?: AbortSignal): Promise<Playlist> {
+  if (isApple(id) && c.library?.apple) return applePlaylist(c.library, id, signal);
+  const server = serverFor(c, id);
+  const list = await api.getPlaylist(server, rawId(id), signal);
+  const source = c.library ? sourceId(server) : '';
+  return { ...list, id: source ? scoped(source, list.id) : list.id,
+    coverArt: source && list.coverArt ? scoped(source, list.coverArt) : list.coverArt,
+    entry: scope(source, list.entry ?? []).map(withFavorite) };
+}
+export async function addSongsToPlaylist(c: Connection, id: string, songIds: string[]) {
+  const ids = await Promise.all(songIds.map(async songId => {
+    if (provider(songId) === provider(id)) return rawId(songId);
+    const song = await resolveRecording(c, await getSong(c, songId));
+    const copy = [song, ...song.copies ?? []].find(item => provider(item.id) === provider(id));
+    if (!copy) throw new Error('This song is unavailable on the playlist server');
+    return rawId(copy.id);
+  }));
+  return api.addSongsToPlaylist(serverFor(c, id), rawId(id), ids);
+}
+export const addSongToPlaylist = (c: Connection, playlist: string, id: string) => addSongsToPlaylist(c, playlist, [id]);
+export const setAlbumFavorite = async (c: Connection, id: string, favorite: boolean) => api.setAlbumFavorite(serverFor(c, id), rawId(id), favorite);
+export const createShareLink = async (c: Connection, id: string) => api.createShareLink(serverFor(c, id), rawId(id));
+export const getSongLyrics = async (c: Connection, id: string, signal?: AbortSignal) => isApple(id) ? [] : api.getSongLyrics(serverFor(c, id), rawId(id), signal);
+export function getArtworkUrl(c: Connection, id: string, size = 200) {
+  if (/^https:\/\/(?:[\w.-]+\.mzstatic\.com|coverartarchive\.org)\//i.test(id)) {
+    return id.replaceAll('{w}', String(size)).replaceAll('{h}', String(size)).replace('{f}', 'jpg');
   }
-  return `${connection.server}/rest/${endpoint}.view?${query}`;
+  try { return api.getArtworkUrl(serverFor(c, id), rawId(id), size); }
+  catch { return ''; }
 }
-
-async function request(connection: NavidromeConnection, endpoint: string, parameters: Record<string, string | string[]> = {}, signal?: AbortSignal): Promise<SubsonicResponse> {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  const timer = setTimeout(abort, 15_000);
-  signal?.addEventListener('abort', abort);
-  if (signal?.aborted) abort();
-  try {
-    const response = await fetch(navidromeUrl(connection, endpoint, parameters), { signal: controller.signal });
-    if (!response.ok) throw new Error('Navidrome request failed');
-    const data: SubsonicResponse | undefined = (await response.json())['subsonic-response'];
-    if (data?.status !== 'ok') throw new Error('Navidrome request failed');
-    return data;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', abort);
-  }
-}
-
-export async function connectToNavidrome(connection: NavidromeConnection) {
-  await request(connection, 'ping');
-}
-
-export const pageSize = 50;
-
-export async function getSongs(connection: NavidromeConnection, offset: number, signal?: AbortSignal) {
-  const response = await request(connection, 'search3', {
-    query: '',
-    artistCount: '0',
-    albumCount: '0',
-    songCount: String(pageSize),
-    songOffset: String(offset),
-  }, signal);
-  return response.searchResult3?.song ?? [];
-}
-
-export async function getFavoriteSongs(connection: NavidromeConnection, signal?: AbortSignal) {
-  return (await request(connection, 'getStarred2', {}, signal)).starred2?.song ?? [];
-}
-
-export async function setSongFavorite(connection: NavidromeConnection, id: string, favorite: boolean) {
-  await request(connection, favorite ? 'star' : 'unstar', { id });
-}
-
-export async function setAlbumFavorite(connection: NavidromeConnection, id: string, favorite: boolean) {
-  await request(connection, favorite ? 'star' : 'unstar', { albumId: id });
-}
-
-export async function getSong(connection: NavidromeConnection, id: string, signal?: AbortSignal) {
-  const song = (await request(connection, 'getSong', { id }, signal)).song;
-  if (!song) throw new Error('Song unavailable');
-  return song;
-}
-
-export async function getAlbum(connection: NavidromeConnection, id: string, signal?: AbortSignal) {
-  const album = (await request(connection, 'getAlbum', { id }, signal)).album;
-  if (!album) throw new Error('Album unavailable');
-  return album;
-}
-
-export async function getArtist(connection: NavidromeConnection, id: string, signal?: AbortSignal) {
-  const artist = (await request(connection, 'getArtist', { id }, signal)).artist;
-  if (!artist) throw new Error('Artist unavailable');
-  return artist;
-}
-
-export async function getTopSongs(connection: NavidromeConnection, artist: string, signal?: AbortSignal) {
-  return (await request(connection, 'getTopSongs', { artist, count: '10' }, signal)).topSongs?.song ?? [];
-}
-
-export async function getPlaylists(connection: NavidromeConnection, signal?: AbortSignal) {
-  return (await request(connection, 'getPlaylists', {}, signal)).playlists?.playlist ?? [];
-}
-
-export async function getPlaylist(connection: NavidromeConnection, id: string, signal?: AbortSignal) {
-  const playlist = (await request(connection, 'getPlaylist', { id }, signal)).playlist;
-  if (!playlist) throw new Error('Playlist unavailable');
-  return playlist;
-}
-
-export async function addSongToPlaylist(connection: NavidromeConnection, playlistId: string, songId: string) {
-  await addSongsToPlaylist(connection, playlistId, [songId]);
-}
-
-export async function addSongsToPlaylist(connection: NavidromeConnection, playlistId: string, songIds: string[]) {
-  for (let offset = 0; offset < songIds.length; offset += 25) {
-    await request(connection, 'updatePlaylist', { playlistId, songIdToAdd: songIds.slice(offset, offset + 25) });
-  }
-}
-
-export async function createShareLink(connection: NavidromeConnection, id: string) {
-  const expires = Date.now() + 7 * 24 * 60 * 60 * 1000;
-  const value = (await request(connection, 'createShare', { id, expires: String(expires) })).shares?.share?.[0]?.url;
-  if (!value) throw new Error('Share unavailable');
-  const url = new URL(value);
-  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || ['u', 't', 's', 'p', 'apiKey'].some((key) => url.searchParams.has(key))) throw new Error('Invalid public share URL');
-  return url.href;
-}
-
-export async function getSongLyrics(connection: NavidromeConnection, id: string, signal?: AbortSignal) {
-  const lists = (await request(connection, 'getLyricsBySongId', { id }, signal)).lyricsList?.structuredLyrics ?? [];
-  return lists.find((item) => item.synced && item.line?.length)?.line ?? lists.find((item) => item.line?.length)?.line ?? [];
-}
-
-export function getStreamUrl(connection: NavidromeConnection, song: NavidromeSong, preferOriginal = false) {
-  // Original iOS-compatible files support byte-range requests and have a finite duration.
-  const nativeFormats = ['mp3', 'm4a', 'aac', 'alac', 'flac', 'wav', 'aiff', 'aif', 'caf', 'mp4'];
-  const original = preferOriginal && nativeFormats.includes(song.suffix?.toLowerCase() ?? '');
-  return navidromeUrl(connection, 'stream', original ? { id: song.id, format: 'raw' } : { id: song.id });
-}
-
-export function getArtworkUrl(connection: NavidromeConnection, coverArt: string, size = 200) {
-  return navidromeUrl(connection, 'getCoverArt', { id: coverArt, size: String(size) });
-}
-export type SearchResults = { song?: NavidromeSong[]; album?: NavidromeAlbum[]; artist?: NavidromeArtist[] };
-export type NavidromeGenre = { value: string; albumCount: number; songCount: number };
-
-export async function searchLibrary(connection: NavidromeConnection, query: string, signal?: AbortSignal): Promise<SearchResults> {
-  return (await request(connection, 'search3', { query, songCount: '50', albumCount: '30', artistCount: '30' }, signal)).searchResult3 ?? {};
-}
-
-export async function getAlbums(connection: NavidromeConnection, type: 'newest' | 'alphabeticalByName' | 'byGenre', offset: number, signal?: AbortSignal, genre?: string, limit = pageSize) {
-  return (await request(connection, 'getAlbumList2', { type, size: String(limit), offset: String(offset), ...(genre ? { genre } : {}) }, signal)).albumList2?.album ?? [];
-}
-
-export async function getArtists(connection: NavidromeConnection, signal?: AbortSignal) {
-  return (await request(connection, 'getArtists', {}, signal)).artists?.index?.flatMap(index => index.artist ?? []) ?? [];
-}
-
-export async function getGenres(connection: NavidromeConnection, signal?: AbortSignal) {
-  return (await request(connection, 'getGenres', {}, signal)).genres?.genre ?? [];
-}
-
-
-export async function getSimilarSongs(connection: NavidromeConnection, id: string, signal?: AbortSignal) {
-  return (await request(connection, 'getSimilarSongs2', { id, count: '40' }, signal)).similarSongs2?.song ?? [];
-}
-

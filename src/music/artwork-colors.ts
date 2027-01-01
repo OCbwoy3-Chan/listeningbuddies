@@ -148,3 +148,5 @@ export function getAmbientColors(uri: string, dark = true): Promise<AmbientColor
   if (cache.size > cacheLimit) cache.delete(cache.keys().next().value!);
   return result;
 }
+
+export function clearArtworkColors() { cache.clear(); }

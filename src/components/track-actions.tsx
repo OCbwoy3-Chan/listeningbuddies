@@ -6,6 +6,9 @@ import { useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, Platform, View } from 'react-native';
 
 import { useConnection } from '@/music/connection-provider';
+import { appleMusic } from '@/music/apple-music';
+import { availableCopies, editablePlaylist, provider, sourceName } from '@/music/sources';
+import { resolveRecording } from '@/music/recordings';
 import { addSongToPlaylist, getPlaylists, getSong, type NavidromeSong } from '@/music/navidrome';
 import { songPin, useLibraryPins } from '@/music/library-pins';
 import { pinToggleAction } from './library/pin-actions';
@@ -21,10 +24,40 @@ export function collectionHref(kind: 'artist' | 'album' | 'playlist' | 'download
   return { pathname: '/(tabs)/library/collection', params: { kind, id, name, ...(highlightSong ? { highlightSong } : {}) } } as Href;
 }
 
+export function useSourceActions() {
+  const { connection, apple } = useConnection();
+  const player = usePlayer();
+  const client = useQueryClient();
+  return (song: NavidromeSong): TrackAction[] => {
+    if (!connection?.library) return [];
+    return [
+      { label: 'Play from…', icon: 'music.note', onPress: () => {
+        void resolveRecording(connection, song).then(resolved => {
+          const copies = availableCopies(connection, resolved);
+          ActionSheetIOS.showActionSheetWithOptions({
+            options: [...copies.map(copy => sourceName(connection, copy.id)), 'Cancel'],
+            cancelButtonIndex: copies.length,
+          }, index => {
+            if (copies[index]) player.playSource(resolved, provider(copies[index].id));
+          });
+        }).catch(() => Alert.alert('Could not find playback sources'));
+      }},
+      ...(apple && !song.libraryId ? [{ label: 'Add to Apple Music Library', icon: 'plus' as const, onPress: () => {
+        void resolveRecording(connection, song).then(async resolved => {
+          if (!resolved.catalogId) throw new Error('No matching Apple Music recording');
+          await appleMusic.addToLibrary(resolved.catalogId);
+          await client.invalidateQueries({ queryKey: ['navidrome'] });
+        }).catch(() => Alert.alert('Could not add song to Apple Music'));
+      }}] : []),
+    ];
+  };
+}
+
 export function useTrackActions(song: NavidromeSong | null) {
   const { _ } = useLingui();
   const { connection } = useConnection();
   const player = usePlayer();
+  const sourceActions = useSourceActions();
   const pinStore = useLibraryPins();
   const downloads = useDownloadAction();
   const share = useTealShare();
@@ -88,11 +121,11 @@ export function useTrackActions(song: NavidromeSong | null) {
     onError: () => Alert.alert(_(msg`Could not add song to playlist`)),
   });
   const quickActions: TrackAction[] = [
-    { label: song?.starred ? _(msg`Unfavorite`) : _(msg`Favorite`), icon: song?.starred ? 'star.fill' : 'star', disabled: player.favoriteBusy, onPress: player.toggleFavorite },
+    { label: song?.starred ? _(msg`Unfavorite`) : _(msg`Favorite`), icon: song?.starred ? 'star.fill' : 'star', disabled: player.favoriteBusy, onPress: () => song && player.toggleFavorite(song) },
     ...(song ? [{ label: _(msg`Share`), icon: 'square.and.arrow.up' as const, disabled: !artistText, onPress: () => share.open('track', artistText, song.title) }] : []),
   ];
   const libraryActions: TrackAction[] = [
-    ...(song ? [pinToggleAction(pinStore, songPin(song))] : []),
+    ...(song ? [pinToggleAction(pinStore, songPin(song)), ...sourceActions(song)] : []),
     { label: _(msg`Add to Playlist`), icon: 'text.badge.plus', onPress: () => setDialog('playlist') },
   ];
   const informationActions: TrackAction[] = [
@@ -111,9 +144,9 @@ export function useTrackActions(song: NavidromeSong | null) {
       <ChoiceSheet visible={dialog === 'artists'} title={_(msg`Artists`)} actions={artistChoices} onClose={close} />
       <ChoiceSheet visible={dialog === 'playlist'} title={_(msg`Add to Playlist`)} onClose={close}>
         {playlists.isPending ? <ActivityIndicator /> : playlists.isError ? <AppButton label={_(msg`Try again`)} onPress={() => void playlists.refetch()} /> :
-          playlists.data?.filter((item) => !item.owner || item.owner === connection?.username).map((item) =>
+          playlists.data?.filter((item) => editablePlaylist(connection, item)).map((item) =>
             <AppButton key={item.id} fullWidth label={item.name} disabled={add.isPending} onPress={() => song && add.mutate({ playlistId: item.id, songId: song.id })} />)}
-        {playlists.isSuccess && !playlists.data.some((item) => !item.owner || item.owner === connection?.username) && <AppText tone="secondary">{_(msg`No editable playlists`)}</AppText>}
+        {playlists.isSuccess && !playlists.data.some((item) => editablePlaylist(connection, item)) && <AppText tone="secondary">{_(msg`No editable playlists`)}</AppText>}
       </ChoiceSheet>
       <ChoiceSheet visible={dialog === 'info'} title={_(msg`Song Information`)} onClose={close}>
         <View style={{ gap: 12, padding: 8 }}>

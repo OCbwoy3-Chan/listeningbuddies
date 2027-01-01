@@ -4,10 +4,11 @@ import Animated, { ReduceMotion, useAnimatedStyle, withSpring, withTiming } from
 
 import { tokens, atoms as a } from '@/alf';
 
+import type { NavidromeSong } from '@/music/navidrome';
 import { SongArtwork } from './song-artwork';
 
-export function PlayerArtwork({ coverArt, size, playing }: { coverArt?: string; size: number; playing: boolean }) {
-  const artwork = <SongArtwork coverArt={coverArt} size={size} radius={Platform.OS === 'ios' ? tokens.borderRadius.lg : 12} animated />;
+export function PlayerArtwork({ song, coverArt, size, playing }: { song?: NavidromeSong; coverArt?: string; size: number; playing: boolean }) {
+  const artwork = <SongArtwork song={song} coverArt={coverArt} size={size} radius={Platform.OS === 'ios' ? tokens.borderRadius.lg : 12} animated />;
   if (Platform.OS === 'web') {
     return (
       <View nativeID="player-artwork" style={[styles.frame, { transform: [{ scale: playing ? 1 : 0.74 }] }]}>

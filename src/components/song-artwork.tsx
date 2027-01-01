@@ -7,11 +7,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { atoms as a, useTheme } from '@/alf';
 import { useConnection } from '@/music/connection-provider';
+import { resolveRecording } from '@/music/recordings';
+import type { NavidromeSong } from '@/music/navidrome';
 import { getArtworkUrl } from '@/music/navidrome';
 import { musicBrainzJson } from '@/music/musicbrainz';
 import { coverUrl } from '@/teal/api';
 
-export function SongArtwork({ coverArt, fallbackUri, size = 48, radius = 8, animated = false, onLocalArtworkError, onArtworkChange }: { coverArt?: string; fallbackUri?: string; size?: number; radius?: number; animated?: boolean; onLocalArtworkError?: () => void; onArtworkChange?: (uri?: string) => void }) {
+export function SongArtwork({ song, coverArt, fallbackUri, size = 48, radius = 8, animated = false, onLocalArtworkError, onArtworkChange }: { song?: NavidromeSong; coverArt?: string; fallbackUri?: string; size?: number; radius?: number; animated?: boolean; onLocalArtworkError?: () => void; onArtworkChange?: (uri?: string) => void }) {
   const t = useTheme();
   const reduceMotion = useReducedMotion();
   const [failedArtwork, setFailedArtwork] = useState<string>();
@@ -20,6 +22,14 @@ export function SongArtwork({ coverArt, fallbackUri, size = 48, radius = 8, anim
   const { connection } = useConnection();
   const requestedSize = size > 200 ? 800 : size > 100 ? 400 : 200;
   const localArtwork = connection && coverArt ? getArtworkUrl(connection, coverArt, requestedSize) : undefined;
+  const enriched = useQuery({
+    queryKey: ['navidrome', connection?.salt, 'artwork-enrichment', song?.id],
+    queryFn: () => resolveRecording(connection!, { ...song!, coverArt: undefined }, true),
+    enabled: !!connection?.library && !!song && (!localArtwork || localArtwork === failedArtwork),
+    staleTime: 3600000, retry: false,
+  });
+  const enrichedArtwork = connection && enriched.data?.coverArt ? getArtworkUrl(connection, enriched.data.coverArt, requestedSize) : undefined;
+  fallbackUri ??= enrichedArtwork;
   const releaseId = fallbackUri?.match(/^https:\/\/coverartarchive\.org\/release\/([\da-f-]{36})\/front-\d+$/i)?.[1];
   const group = useQuery({
     queryKey: ['musicbrainz', 'release-group-for-cover', releaseId],
@@ -47,7 +57,7 @@ export function SongArtwork({ coverArt, fallbackUri, size = 48, radius = 8, anim
       {artwork && (
         <Image
           source={{ uri: artwork }}
-          cachePolicy={animated ? 'memory-disk' : 'memory'}
+          cachePolicy={artwork.includes('.mzstatic.com/') ? 'memory' : 'memory-disk'}
           transition={animated && !reduceMotion ? 220 : 0}
           onError={() => {
             if (artwork === localArtwork) {

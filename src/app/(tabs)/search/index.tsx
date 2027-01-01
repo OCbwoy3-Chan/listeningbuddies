@@ -6,6 +6,9 @@ import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { accountHref } from '@/navigation/routes';
 import { useTheme } from '@/alf';
+import TrackMenu from '@/components/track-menu';
+import { useSourceActions } from '@/components/track-actions';
+import { isApple } from '@/music/sources';
 import { BrowseRow } from '@/components/music-browse';
 import { SongArtwork } from '@/components/song-artwork';
 import { AppButton, AppText, GlassIconButton } from '@/components/ui';
@@ -23,7 +26,7 @@ const colors = ['#6844A8', '#245E72', '#985740', '#416F53', '#8A4160', '#344C83'
 
 function results(data: SearchResults): Result[] {
   return [
-    ...(data.song ?? []).map(song => ({ kind: 'song' as const, id: song.id, name: song.title, subtitle: ['Song', song.artist].filter(Boolean).join(' · '), coverArt: song.coverArt, song })),
+    ...(data.song ?? []).map(song => ({ kind: 'song' as const, id: song.id, name: song.title, subtitle: [isApple(song.id) && !song.libraryId ? 'Apple Music' : 'Song', song.artist].filter(Boolean).join(' · '), coverArt: song.coverArt, song })),
     ...(data.artist ?? []).map(item => ({ ...item, kind: 'artist' as const, subtitle: 'Artist' })),
     ...(data.album ?? []).map(item => ({ ...item, kind: 'album' as const, subtitle: ['Album', item.artist].filter(Boolean).join(' · ') })),
   ];
@@ -44,6 +47,7 @@ export default function SearchScreen() {
   const { connection, loading } = useConnection();
   const downloads = useDownloads();
   const player = usePlayer();
+  const sourceActions = useSourceActions();
   const { width } = useWindowDimensions();
   const history = useLibraryPreference<Result[]>('search-history', []);
   const [active, setActive] = useState(false);
@@ -130,8 +134,8 @@ export default function SearchScreen() {
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: Platform.OS === 'web' ? 170 : 24, width: '100%', maxWidth: 720, alignSelf: 'center' }}
       ListHeaderComponent={header}
       renderItem={({ item, index }) => !Array.isArray(item) ? <BrowseRow title={item.name} subtitle={item.subtitle} artwork={item.kind === 'artist' ? 'circle' : 'square'} coverArt={item.coverArt} item={item.kind === "song" ? songPin(item.song) : { kind: item.kind, id: item.id, name: item.name, coverArt: item.coverArt, subtitle: item.subtitle }} search onPress={() => open(item)}
-        trailing={item.kind === 'song' ? <SymbolView name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }} size={18} tintColor={palette.accent} /> : undefined} /> : <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>{item.map((genre, column) => <GenreTile key={genre.value} genre={genre.value} index={index * 2 + column} width={tileSize} />)}</View>}
-      ListEmptyComponent={loading || waiting || (!active && genres.isPending && connection) ? <ActivityIndicator color={palette.accent} /> : !connection ? <><AppText tone="secondary">Connect Navidrome to search your library.</AppText><AppButton label="Connect Navidrome" onPress={() => router.push(accountHref)} /></> : active && term && remote.isError && effectiveScope === 'Library' ? <AppButton label="Retry search" onPress={() => void remote.refetch()} /> : !active && genres.isError ? <AppButton label="Load genres again" onPress={() => void genres.refetch()} /> : <AppText tone="secondary">{active ? term ? 'No matching music.' : 'Your recent searches will appear here.' : 'No genres available.'}</AppText>}
+        trailing={item.kind === 'song' ? <TrackMenu groups={[sourceActions(item.song), [{ label: 'Play', icon: 'play.fill', onPress: () => open(item) }]]} /> : undefined} /> : <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>{item.map((genre, column) => <GenreTile key={genre.value} genre={genre.value} index={index * 2 + column} width={tileSize} />)}</View>}
+      ListEmptyComponent={loading || waiting || (!active && genres.isPending && connection) ? <ActivityIndicator color={palette.accent} /> : !connection ? <><AppText tone="secondary">Connect a music source to search your library.</AppText><AppButton label="Connect Music Source" onPress={() => router.push(accountHref)} /></> : active && term && remote.isError && effectiveScope === 'Library' ? <AppButton label="Retry search" onPress={() => void remote.refetch()} /> : !active && genres.isError ? <AppButton label="Load genres again" onPress={() => void genres.refetch()} /> : <AppText tone="secondary">{active ? term ? 'No matching music.' : 'Your recent searches will appear here.' : 'No genres available.'}</AppText>}
     /></TabScroll>
   </View>;
 }

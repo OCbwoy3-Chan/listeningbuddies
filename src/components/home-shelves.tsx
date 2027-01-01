@@ -1,5 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { PropsWithChildren } from 'react';
@@ -10,8 +11,7 @@ import { PinnedArtwork } from '@/components/library/pinned-artwork';
 import { mixNames, type MixId } from '@/music/home-recommendations';
 import type { RecentCollection } from '@/music/recent-collections';
 
-const colors: Record<MixId, readonly [string, string, string]> = {
-  station: ['#281650', '#7543C7', '#BD6AED'],
+const colors: Record<Exclude<MixId, 'station'>, readonly [string, string, string]> = {
   rotation: ['#692A29', '#BD6545', '#E4A36A'],
   favorites: ['#561D55', '#AA427B', '#D57EA6'],
   discovery: ['#202B70', '#6253BF', '#9979E8'],
@@ -58,19 +58,22 @@ export function CollectionTile({ item, width }: { item: RecentCollection; width:
 
 export function MixArtwork({ id, title, width, square, subtitle }: { id: MixId; title: string; width: number; square?: boolean; subtitle?: string }) {
   const { palette } = useTheme();
-  return <View style={[a.rounded_xl, a.overflow_hidden, a.justify_between, a.p_lg, { width, aspectRatio: square ? 1 : 0.83 }]}>
-    <LinearGradient colors={colors[id]} start={{ x: 0.1, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-    <View style={[a.flex_row, a.items_center, a.gap_xs]}>
-      <SymbolView name={{ ios: 'waveform', android: 'graphic_eq', web: 'graphic_eq' }} size={18} tintColor={palette.playerForeground} />
-      <AppText variant="caption" style={[a.font_semibold, { color: palette.playerForeground }]}>Listening Buddies</AppText>
-    </View>
-    <View style={[a.self_center, a.items_center, a.justify_center, a.rounded_full, { width: width * .48, aspectRatio: 1, backgroundColor: palette.playerSeparator }]}>
-      <SymbolView name={{ ios: id === 'station' ? 'dot.radiowaves.left.and.right' : 'music.note.list', android: 'music_note', web: 'music_note' }} size={width * .22} tintColor={palette.playerForeground} />
-    </View>
-    <View style={a.gap_2}>
+  return <View style={[a.rounded_xl, a.overflow_hidden, a.justify_end, a.p_lg, { width, aspectRatio: square ? 1 : 0.83 }]}>
+    {id === 'station' ? <>
+      <Image source={require('../../assets/images/station-artwork.jpeg')} style={[StyleSheet.absoluteFill, { backgroundColor: palette.playerBackground }]} contentFit={square ? 'contain' : 'cover'} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+      {!square && <LinearGradient colors={['transparent', palette.playerBackground]} locations={[0.65, 1]} style={StyleSheet.absoluteFill} />}
+    </> : <>
+      <LinearGradient colors={colors[id]} start={{ x: 0.1, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={[a.flex_1, a.items_center, a.justify_center]}>
+        <View style={[a.items_center, a.justify_center, a.rounded_full, { width: width * .48, aspectRatio: 1, backgroundColor: palette.playerSeparator }]}>
+          <SymbolView name={{ ios: 'music.note.list', android: 'music_note', web: 'music_note' }} size={width * .22} tintColor={palette.playerForeground} />
+        </View>
+      </View>
+    </>}
+    {(id !== 'station' || !square) && <View style={a.gap_2}>
       <AppText variant={square ? 'headline' : 'sectionTitle'} style={{ color: palette.playerForeground }} numberOfLines={2}>{title}</AppText>
       {!!subtitle && !square && <AppText variant="caption" style={{ color: palette.playerForeground }} numberOfLines={2}>{subtitle}</AppText>}
-    </View>
+    </View>}
   </View>;
 }
 

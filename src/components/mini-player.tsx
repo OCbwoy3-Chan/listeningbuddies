@@ -46,7 +46,7 @@ export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
           onLongPress={Platform.OS !== 'ios' && song ? () => setMenuOpen(true) : undefined}
           style={styles.trackTrigger}>
           <View style={a.flex_shrink_0}>
-            <SongArtwork coverArt={song?.coverArt} size={tokens.space._4xl} radius={tokens.space.xs} />
+            <SongArtwork song={song ?? undefined} coverArt={song?.coverArt} size={tokens.space._4xl} radius={tokens.space.xs} />
           </View>
           <TrackSwipeArea style={styles.trackArea} clip>
             <View style={[a.flex_1, a.justify_center]}>
@@ -120,7 +120,7 @@ export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
     </GestureHandlerRootView>
     <ChoiceSheet visible={Platform.OS !== 'ios' && menuOpen && !!song} title={_(msg`Song options`)} onClose={() => setMenuOpen(false)} actions={actions.groups.flat()}>
       {song && <Pressable accessibilityRole="button" onPress={() => { setMenuOpen(false); router.push(pinHref(songPin(song))); }} style={[styles.song, { padding: 8, marginBottom: 8 }]}>
-        <SongArtwork coverArt={song.coverArt} size={80} />
+        <SongArtwork song={song} coverArt={song.coverArt} size={80} />
         <View style={a.flex_1}>
           <AppText variant="headline">{song.title}</AppText>
           <AppText tone="secondary">{song.artist}</AppText>

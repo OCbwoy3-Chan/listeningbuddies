@@ -1,0 +1,396 @@
+import ExpoModulesCore
+import Foundation
+import MediaPlayer
+import MusicKit
+
+private enum AppleMusicBridgeError: LocalizedError {
+  case unauthorized
+  case invalidPath
+  case missingSong
+  case superseded
+
+  var errorDescription: String? {
+    switch self {
+    case .unauthorized: return "Apple Music access is not authorized."
+    case .invalidPath: return "Expected an Apple Music API path beginning with /v1/."
+    case .missingSong: return "This song is unavailable in Apple Music."
+    case .superseded: return "The playback request was replaced."
+    }
+  }
+}
+
+public final class AppleMusicModule: Module {
+  private var loadedID: String?
+  private var duration: TimeInterval = 0
+  private var lastPosition: TimeInterval = 0
+  private var lastPlaying: Bool?
+  private var hasPlayed = false
+  private var ended = false
+  private var generation = 0
+  private var hasQueuedMusic = false
+  private var isLoading = false
+  private var wantsPlayback = false
+  private var isObserving = false
+  private var monitoring: Task<Void, Never>?
+  private var favoriteTarget: Any?
+  private var transportTargets: [(MPRemoteCommand, Any)] = []
+
+  public func definition() -> ModuleDefinition {
+    Name("ListeningBuddiesAppleMusic")
+    Events("onMusicEvent")
+
+    OnStartObserving { [weak self] in
+      Task { @MainActor in
+        self?.isObserving = true
+        self?.startMonitoring()
+      }
+    }
+    OnStopObserving { [weak self] in
+      Task { @MainActor in
+        self?.isObserving = false
+        self?.stopMonitoring()
+      }
+    }
+    OnDestroy {
+      Task { @MainActor in
+        self.isObserving = false
+        self.stopMonitoring()
+        self.stopPlayback()
+        self.configureFavorite(enabled: false, active: false)
+      }
+    }
+
+    AsyncFunction("status") { (promise: Promise) -> Void in
+      Task { @MainActor in
+        promise.resolve(await self.authorizationStatus())
+      }
+    }
+    AsyncFunction("authorize") { (promise: Promise) -> Void in
+      Task { @MainActor in
+        _ = await MusicAuthorization.request()
+        promise.resolve(await self.authorizationStatus())
+      }
+    }
+    AsyncFunction("storefront") { (promise: Promise) -> Void in
+      Task {
+        do {
+          try self.requireAuthorization()
+          promise.resolve(try await MusicDataRequest.currentCountryCode)
+        } catch { promise.reject(error) }
+      }
+    }
+    AsyncFunction("get") { (path: String, promise: Promise) -> Void in
+      Task {
+        do {
+          try self.requireAuthorization()
+          guard path.hasPrefix("/v1/"),
+                let url = URL(string: "https://api.music.apple.com" + path),
+                url.host == "api.music.apple.com", url.path.hasPrefix("/v1/"),
+                url.fragment == nil else {
+            throw AppleMusicBridgeError.invalidPath
+          }
+          var request = URLRequest(url: url)
+          request.httpMethod = "GET"
+          let response = try await MusicDataRequest(urlRequest: request).response()
+          promise.resolve(String(decoding: response.data, as: UTF8.self))
+        } catch { promise.reject(error) }
+      }
+    }
+    AsyncFunction("addToLibrary") { (id: String, promise: Promise) -> Void in
+      Task {
+        do {
+          try self.requireAuthorization()
+          let song = try await self.findSong(id: id, library: false)
+          try await MusicLibrary.shared.add(song)
+          promise.resolve()
+        } catch { promise.reject(error) }
+      }
+    }
+    AsyncFunction("load") { (id: String, library: Bool, position: Double, autoplay: Bool, promise: Promise) -> Void in
+      Task { @MainActor in
+        do {
+          try await self.loadSong(id: id, library: library, position: position, autoplay: autoplay)
+          promise.resolve()
+        } catch {
+          promise.reject(error)
+        }
+      }
+    }
+    AsyncFunction("play") { (promise: Promise) -> Void in
+      Task { @MainActor in
+        if self.isLoading {
+          self.wantsPlayback = true
+          promise.resolve()
+          return
+        }
+        guard let id = self.loadedID else {
+          promise.reject(AppleMusicBridgeError.missingSong)
+          return
+        }
+        let generation = self.generation
+        self.wantsPlayback = true
+        do {
+          if self.ended {
+            self.seek(to: 0)
+          }
+          let player = ApplicationMusicPlayer.shared
+          try await player.play()
+          guard generation == self.generation else {
+            if !self.hasQueuedMusic { player.stop() }
+            throw AppleMusicBridgeError.superseded
+          }
+          if !self.wantsPlayback { player.pause() }
+          self.emitPlaybackStatus()
+          self.configureTransport(enabled: true)
+          self.startMonitoring()
+          promise.resolve()
+        } catch {
+          if self.generation == generation {
+            self.sendEvent("onMusicEvent", ["type": "error", "id": id, "message": error.localizedDescription])
+          }
+          promise.reject(error)
+        }
+      }
+    }
+    AsyncFunction("pause") { (promise: Promise) -> Void in
+      Task { @MainActor in
+        self.wantsPlayback = false
+        if self.loadedID != nil {
+          ApplicationMusicPlayer.shared.pause()
+          self.emitPlaybackStatus()
+        }
+        promise.resolve()
+      }
+    }
+    AsyncFunction("stop") { (promise: Promise) -> Void in
+      Task { @MainActor in
+        self.stopPlayback()
+        promise.resolve()
+      }
+    }
+    AsyncFunction("seek") { (seconds: Double, promise: Promise) -> Void in
+      Task { @MainActor in
+        self.seek(to: seconds)
+        promise.resolve()
+      }
+    }
+    AsyncFunction("setFavorite") { (enabled: Bool, active: Bool, promise: Promise) -> Void in
+      Task { @MainActor in
+        self.configureFavorite(enabled: enabled, active: active)
+        promise.resolve()
+      }
+    }
+    AsyncFunction("setTransport") { (enabled: Bool, promise: Promise) -> Void in
+      Task { @MainActor in
+        self.configureTransport(enabled: enabled)
+        promise.resolve()
+      }
+    }
+  }
+
+  private func requireAuthorization() throws {
+    guard MusicAuthorization.currentStatus == .authorized else {
+      throw AppleMusicBridgeError.unauthorized
+    }
+  }
+
+  @MainActor
+  private func authorizationStatus() async -> [String: Bool] {
+    let authorized = MusicAuthorization.currentStatus == .authorized
+    guard authorized else { return ["authorized": false, "canPlay": false] }
+    let subscription = try? await MusicSubscription.current
+    return ["authorized": true, "canPlay": subscription?.canPlayCatalogContent == true]
+  }
+
+  private func findSong(id: String, library: Bool) async throws -> Song {
+    if library {
+      var request = MusicLibraryRequest<Song>()
+      request.filter(matching: \.id, equalTo: MusicItemID(id))
+      guard let song = try await request.response().items.first else {
+        throw AppleMusicBridgeError.missingSong
+      }
+      return song
+    }
+    let request = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id))
+    guard let song = try await request.response().items.first else {
+      throw AppleMusicBridgeError.missingSong
+    }
+    return song
+  }
+
+  @MainActor
+  private func loadSong(id: String, library: Bool, position: Double, autoplay: Bool) async throws {
+    try requireAuthorization()
+    stopPlayback()
+    let requestGeneration = generation
+    isLoading = true
+    wantsPlayback = autoplay
+    do {
+      let song = try await findSong(id: id, library: library)
+      guard requestGeneration == generation else { throw AppleMusicBridgeError.superseded }
+      let player = ApplicationMusicPlayer.shared
+      player.queue = ApplicationMusicPlayer.Queue(for: [song])
+      hasQueuedMusic = true
+      player.state.repeatMode = MusicPlayer.RepeatMode.none
+      player.state.shuffleMode = MusicPlayer.ShuffleMode.off
+      try await player.prepareToPlay()
+      guard requestGeneration == generation else {
+        if !hasQueuedMusic { player.stop() }
+        throw AppleMusicBridgeError.superseded
+      }
+      duration = song.duration ?? 0
+      loadedID = id
+      if position.isFinite {
+        player.playbackTime = max(0, duration > 0 ? min(position, duration) : position)
+      }
+      if wantsPlayback {
+        try await player.play()
+        guard requestGeneration == generation else {
+          if !hasQueuedMusic { player.stop() }
+          throw AppleMusicBridgeError.superseded
+        }
+        if !wantsPlayback { player.pause() }
+      }
+      isLoading = false
+      configureTransport(enabled: true)
+      emitPlaybackStatus()
+      startMonitoring()
+    } catch {
+      if requestGeneration == generation {
+        sendEvent("onMusicEvent", ["type": "error", "id": id, "message": error.localizedDescription])
+        stopPlayback()
+      }
+      throw error
+    }
+  }
+
+  @MainActor
+  private func seek(to seconds: Double) {
+    guard loadedID != nil, seconds.isFinite else { return }
+    let position = max(0, duration > 0 ? min(seconds, duration) : seconds)
+    ApplicationMusicPlayer.shared.playbackTime = position
+    lastPosition = position
+    lastPlaying = nil
+    ended = false
+    emitPlaybackStatus()
+  }
+
+  @MainActor
+  private func stopPlayback() {
+    generation += 1
+    stopMonitoring()
+    loadedID = nil
+    duration = 0
+    lastPosition = 0
+    lastPlaying = nil
+    hasPlayed = false
+    ended = false
+    isLoading = false
+    wantsPlayback = false
+    if hasQueuedMusic {
+      ApplicationMusicPlayer.shared.stop()
+      hasQueuedMusic = false
+    }
+    configureTransport(enabled: false)
+  }
+
+  @MainActor
+  private func startMonitoring() {
+    guard isObserving, loadedID != nil, !ended, monitoring == nil else { return }
+    monitoring = Task { @MainActor [weak self] in
+      while !Task.isCancelled {
+        guard self != nil else { break }
+        self?.emitPlaybackStatus()
+        do { try await Task.sleep(nanoseconds: 250_000_000) }
+        catch { break }
+      }
+    }
+  }
+
+  @MainActor
+  private func stopMonitoring() {
+    monitoring?.cancel()
+    monitoring = nil
+  }
+
+  @MainActor
+  private func emitPlaybackStatus() {
+    guard let id = loadedID, !ended else { return }
+    let player = ApplicationMusicPlayer.shared
+    let status = player.state.playbackStatus
+    let position = player.playbackTime.isFinite ? max(0, player.playbackTime) : lastPosition
+    let playing = status == .playing || status == .seekingForward || status == .seekingBackward
+    if playing { hasPlayed = true }
+    let nearEnd = duration > 0 && max(position, lastPosition) >= duration - 2
+    let queueEmpty = player.queue.currentEntry == nil
+    let resetAfterEnd = status == .paused && position < 1 && lastPosition >= max(1, duration - 2)
+    if hasPlayed && ((status == .stopped && (nearEnd || queueEmpty)) ||
+                     (status == .paused && nearEnd && (queueEmpty || resetAfterEnd))) {
+      ended = true
+      stopMonitoring()
+      sendEvent("onMusicEvent", ["type": "ended", "id": id, "playing": false,
+                                 "position": duration, "duration": duration])
+      return
+    }
+    let hasChanged = lastPlaying != playing || abs(position - lastPosition) >= 0.02
+    lastPosition = position
+    lastPlaying = playing
+    guard hasChanged else { return }
+    sendEvent("onMusicEvent", ["type": "status", "id": id, "playing": playing,
+                               "position": position, "duration": duration])
+  }
+
+  @MainActor
+  private func configureFavorite(enabled: Bool, active: Bool) {
+    let command = MPRemoteCommandCenter.shared().likeCommand
+    if !enabled {
+      if let target = favoriteTarget {
+        command.removeTarget(target)
+        favoriteTarget = nil
+        command.isEnabled = false
+        command.isActive = false
+      }
+      return
+    }
+    if favoriteTarget == nil {
+      favoriteTarget = command.addTarget { [weak self] _ in
+        guard let self else { return .commandFailed }
+        Task { @MainActor in self.sendEvent("onMusicEvent", ["type": "favorite"]) }
+        return .success
+      }
+    }
+    command.localizedTitle = active ? "Remove from Favorites" : "Favorite"
+    command.localizedShortTitle = command.localizedTitle
+    command.isActive = active
+    command.isEnabled = true
+  }
+
+  @MainActor
+  private func configureTransport(enabled: Bool) {
+    if !enabled {
+      for (command, target) in transportTargets {
+        command.removeTarget(target)
+        command.isEnabled = false
+      }
+      transportTargets.removeAll()
+      return
+    }
+    let center = MPRemoteCommandCenter.shared()
+    if transportTargets.isEmpty {
+      let commands = [(center.nextTrackCommand, "next"), (center.previousTrackCommand, "previous")]
+      for (command, action) in commands {
+        let target = command.addTarget { [weak self] _ in
+          guard let self else { return .commandFailed }
+          Task { @MainActor in
+            guard !self.transportTargets.isEmpty else { return }
+            self.sendEvent("onMusicEvent", ["type": action, "id": self.loadedID])
+          }
+          return .success
+        }
+        transportTargets.append((command, target))
+      }
+    }
+    center.nextTrackCommand.isEnabled = true
+    center.previousTrackCommand.isEnabled = true
+  }
+}

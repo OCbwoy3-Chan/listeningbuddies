@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Alert, Platform, PlatformColor, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useTheme } from '@/alf';
+import { atoms as a, useTheme } from '@/alf';
 import appIcon from '@/assets/images/icon.png';
 import { useAccount } from '@/auth/account-provider';
 import { useAccountProfile } from '@/auth/profile';
@@ -31,7 +31,7 @@ export default function AccountScreen() {
 
   function close() {
     if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)');
+    else router.replace('/(tabs)/(home)');
   }
 
   function openAccount() {
@@ -139,7 +139,16 @@ export default function AccountScreen() {
               </Pressable>
             </View>
           )}
-          <NavidromeSettings />
+          {Platform.OS === 'ios' ? (
+            <View style={a.mt_xl}>
+              <AccountRow
+                icon={<SymbolView name={{ ios: 'music.note.list' }} size={28} tintColor={palette.accent} />}
+                title={_(msg`Music Sources`)}
+                subtitle={_(msg`Navidrome, Apple Music and playback priority`)}
+                onPress={() => router.push('/account/music-sources')}
+              />
+            </View>
+          ) : <NavidromeSettings />}
         </ScrollView>
       </SafeAreaView>
     </>

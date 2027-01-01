@@ -78,7 +78,7 @@ export default function PlayerScreen() {
     if (!focused || dismissing.current) return;
     dismissing.current = true;
     if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)');
+    else router.replace('/(tabs)/(home)');
   }, [focused]);
 
   const body = (
@@ -93,7 +93,7 @@ export default function PlayerScreen() {
         </View>
       ) : (
         <View style={styles.artworkArea} onLayout={({ nativeEvent }) => setArtworkHeight(nativeEvent.layout.height)}>
-          <PlayerArtwork coverArt={player.song?.coverArt} size={artworkSize} playing={!!player.song?.isPlaying} />
+          <PlayerArtwork song={player.song ?? undefined} coverArt={player.song?.coverArt} size={artworkSize} playing={!!player.song?.isPlaying} />
         </View>
       )}
       <ControlTray hidden={showQueue && reordering} onMeasure={height => {
@@ -156,14 +156,14 @@ function TrackDetails({ compact = false, condensed = false }: { compact?: boolea
 
   return (
     <View style={[styles.details, compact && styles.compactDetails, Platform.OS === 'ios' && [a.gap_xs, a.py_xs], condensed && [a.py_0, { marginRight: -tokens.space.xs }]]}>
-      {compact && <SongArtwork coverArt={player.song?.coverArt} size={Platform.OS === 'ios' ? 56 : 64} radius={Platform.OS === 'ios' ? tokens.borderRadius.sm : 12} />}
+      {compact && <SongArtwork song={player.song ?? undefined} coverArt={player.song?.coverArt} size={Platform.OS === 'ios' ? 56 : 64} radius={Platform.OS === 'ios' ? tokens.borderRadius.sm : 12} />}
       <TrackSwipeArea style={styles.metadata} clip>
         <TrackMetadata compact={compact || condensed} artistMenu={(compact || condensed) && Platform.OS === 'ios' ? undefined : actions.artistMenu} />
       </TrackSwipeArea>
       <PlayerButton label={favorite ? _(msg`Remove from favorites`) : _(msg`Add to favorites`)}
         icon={favorite ? { ios: 'star.fill', android: 'star', web: 'star' } : { ios: 'star', android: 'star_border', web: 'star_border' }}
         size={condensed ? 25 : 23} color={favorite && !condensed ? accent : foreground} selected={favorite} plain={condensed} disabled={!player.song || player.favoriteBusy}
-        busy={player.favoriteBusy} onPress={player.toggleFavorite} />
+        busy={player.favoriteBusy} onPress={() => player.toggleFavorite()} />
       {actions.menu}
       {actions.dialogs}
     </View>
@@ -247,7 +247,7 @@ function IOSPlayerStage({ panel, onClose, lines, onReorderChange }: {
           shadowOffset: { width: 0, height: tokens.space.sm }, shadowOpacity: 0.34,
         }, coverMotion]}>
           <Animated.View style={coverCorners}>
-            <SongArtwork coverArt={song?.coverArt} size={size} radius={0} animated />
+            <SongArtwork song={song ?? undefined} coverArt={song?.coverArt} size={size} radius={0} animated />
           </Animated.View>
         </Animated.View>
       )}
@@ -337,9 +337,9 @@ function IOSPlayerQueue({ onReorderChange }: { onReorderChange: (active: boolean
               !query.isFetchingNextPage && (limit < player.upcoming.length || player.canLoadMore)) loadMore();
         }}>
         {!upcoming.length && (!player.song || !player.canLoadMore) && <AppText tone="secondary" style={{ color: muted }}>{_(msg`No upcoming songs`)}</AppText>}
-        {upcoming.map((song, index) => <IOSQueueRow key={song.id} song={song} index={index} count={reorderableCount} activeIndex={activeIndex}
+        {upcoming.map((song, index) => <IOSQueueRow key={song.queueKey ?? song.id} song={song} index={index} count={reorderableCount} activeIndex={activeIndex}
           listHeight={listHeight} scrollY={scrollY} last={index === upcoming.length - 1} destination={destination} translation={translation} scrollGesture={scrollGesture} onDrag={active => { setDragging(active); onReorderChange(active); }} onReorder={player.reorderUpcoming}
-          disabled={!player.available || player.busy} onPlay={() => player.playSong(song.id)} />)}
+          disabled={!player.available || player.busy} onPlay={() => player.playSong(song.queueKey ?? song.id)} />)}
         {!!player.song && (upcoming.length < player.upcoming.length || player.canLoadMore) && (
           <Pressable accessibilityRole="button" disabled={query.isFetchingNextPage} onPress={loadMore} style={styles.loadMore}>
             {query.isFetchingNextPage ? <ActivityIndicator color={accent} /> : <AppText style={{ color: accent }}>{_(msg`Load more songs`)}</AppText>}
@@ -384,7 +384,7 @@ function IOSQueueRow({ listHeight, scrollY, last, song, index, count, activeInde
     })
     .onEnd((_, success) => {
       const offset = destination.get() - index;
-      if (success && offset) scheduleOnRN(onReorder, song.id, offset);
+      if (success && offset) scheduleOnRN(onReorder, song.queueKey ?? song.id, offset);
     })
     .onFinalize(() => {
       if (activeIndex.get() !== index) return;
@@ -406,7 +406,7 @@ function IOSQueueRow({ listHeight, scrollY, last, song, index, count, activeInde
   return (
     <Animated.View layout={rowTransition} style={[a.flex_row, a.items_center, a.gap_xs, a.bg_transparent, iosStyles.row, dragStyle]}>
       <Pressable disabled={disabled} accessibilityRole="button" onPress={onPlay} style={[a.flex_1, a.flex_row, a.items_center, a.gap_md]}>
-        <SongArtwork coverArt={song.coverArt} size={48} radius={tokens.borderRadius.xs} />
+        <SongArtwork song={song} coverArt={song.coverArt} size={48} radius={tokens.borderRadius.xs} />
         <View style={[a.flex_1, a.gap_0]}>
           <AppText variant="body" numberOfLines={1} style={[a.font_medium, { color: palette.playerForeground }]}>{song.title}</AppText>
           {!!song.artist && <AppText variant="subheadline" numberOfLines={1} style={{ color: palette.playerMetadata }}>{song.artist}</AppText>}
@@ -415,7 +415,7 @@ function IOSQueueRow({ listHeight, scrollY, last, song, index, count, activeInde
       {reorderable && <GestureDetector gesture={gesture}>
         <View accessible accessibilityRole="adjustable" accessibilityLabel={_(msg`Reorder ${song.title}`)} accessibilityState={{ disabled }}
           accessibilityActions={[{ name: 'increment', label: _(msg`Move down`) }, { name: 'decrement', label: _(msg`Move up`) }]}
-          onAccessibilityAction={event => { if (!disabled) onReorder(song.id, event.nativeEvent.actionName === 'increment' ? 1 : -1); }}
+          onAccessibilityAction={event => { if (!disabled) onReorder(song.queueKey ?? song.id, event.nativeEvent.actionName === 'increment' ? 1 : -1); }}
           style={[styles.button, a.pl_lg]}>
           <SymbolView name={{ ios: 'line.3.horizontal' }} size={24} tintColor={palette.playerHandle} />
         </View>
@@ -451,8 +451,8 @@ function PlayerQueue() {
         {!upcoming.length && (!player.song || !player.canLoadMore) && <AppText style={styles.queueSubtitle}>{_(msg`No upcoming songs`)}</AppText>}
         {upcoming.map((song) => (
           <Pressable key={song.id} accessibilityRole="button" disabled={!player.available || player.busy}
-            onPress={() => player.playSong(song.id)} style={({ pressed }) => [styles.queueRow, pressed && styles.pressed]}>
-            <SongArtwork coverArt={song.coverArt} size={48} radius={8} />
+            onPress={() => player.playSong(song.queueKey ?? song.id)} style={({ pressed }) => [styles.queueRow, pressed && styles.pressed]}>
+            <SongArtwork song={song} coverArt={song.coverArt} size={48} radius={8} />
             <View style={styles.metadata}>
               <AppText numberOfLines={1} variant="headline" style={{ color: foreground }}>{song.title}</AppText>
               {!!song.artist && <AppText numberOfLines={1} variant="subheadline" style={styles.queueSubtitle}>{song.artist}</AppText>}

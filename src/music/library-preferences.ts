@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import type { MMKV } from 'react-native-mmkv';
+import { libraryAccount } from './sources';
 import { useConnection } from './connection-provider';
 
 let store: Promise<MMKV> | undefined;
@@ -12,7 +13,7 @@ export function libraryStorage() {
 
 export function useLibraryPreference<T>(name: string, initial: T) {
   const { connection } = useConnection();
-  const key = connection ? JSON.stringify([connection.server, connection.username, name]) : null;
+  const key = connection ? JSON.stringify([...libraryAccount(connection), name]) : null;
   const [snapshot, setSnapshot] = useState<{ key: string | null; value: T }>();
 
   useEffect(() => {

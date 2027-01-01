@@ -7,6 +7,11 @@ import { Alert, AppState, Platform } from 'react-native';
 
 import { useAccount } from '@/auth/account-provider';
 
+import { MixedPlaylist, queueKey } from './mixed-playlist';
+import { appleMusic } from './apple-music';
+import { retryFavorites } from './favorites';
+import { resolveRecording, mergeSongs } from './recordings';
+import { provider, legacySource, libraryAccount, withSource } from './sources';
 import { localDownloadUri } from './downloads';
 import { useConnection } from './connection-provider';
 import { getArtworkUrl, getSimilarSongs, getStreamUrl, pageSize, setSongFavorite, type NavidromeConnection, type NavidromeSong } from './navidrome';
@@ -17,6 +22,7 @@ import { systemVolumeAvailable } from './system-volume';
 import { songCollection, uniqueCollections, type RecentCollection } from './recent-collections';
 import { ScrobblePlayback } from './scrobble-playback';
 
+type Playlist = AudioPlaylist | MixedPlaylist;
 type PlaybackStatus = AudioPlaylistStatus & { error?: unknown };
 
 type PlayerContextValue = {
@@ -32,7 +38,7 @@ type PlayerContextValue = {
   recentCollections: RecentCollection[];
   pendingSongId?: string;
   favoriteBusy: boolean;
-  toggleFavorite: () => void;
+  toggleFavorite: (song?: NavidromeSong) => void;
   upcoming: NavidromeSong[];
   reorderUpcoming: (id: string, offset: number) => void;
   reorderableUpcomingCount: number;
@@ -43,6 +49,7 @@ type PlayerContextValue = {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   playSong: (id: string) => void;
+  playSource: (song: NavidromeSong, source: string) => void;
   playCollection: (songs: NavidromeSong[], id?: string, shuffle?: boolean, playlist?: { id: string; name: string }) => void;
   enqueueCollection: (songs: NavidromeSong[], position: 'next' | 'after') => void;
   sourcePlaylist: { id: string; name: string } | null;
@@ -77,6 +84,7 @@ const disconnectedPlayer: PlayerContextValue = {
   toggleShuffle: () => {},
   cycleRepeat: () => {},
   playSong: () => {},
+  playSource: () => {},
   playCollection: () => {},
   enqueueCollection: () => {},
   sourcePlaylist: null,
@@ -94,7 +102,8 @@ const AudioContext = createContext<{ timeline: ReturnType<typeof createPlaybackT
   changeVolume: () => {},
 });
 
-function activateMediaSession(audio: AudioPlaylist, connection: NavidromeConnection, song: NavidromeSong) {
+function activateMediaSession(audio: Playlist, connection: NavidromeConnection, song: NavidromeSong) {
+  if (audio instanceof MixedPlaylist) return;
   audio.setActiveForLockScreen(true, {
     title: song.title,
     artist: song.artist,
@@ -111,8 +120,9 @@ async function nativeSources(connection: NavidromeConnection, songs: NavidromeSo
   // Native players stream subsequent tracks directly and use durable offline files
   // where available. Loading every item into the queue does not download the audio.
   return Promise.all(songs.map(async song => ({
+    song,
     name: song.title,
-    uri: await localDownloadUri(connection, song.id).catch(() => undefined)
+    uri: connection.library ? '' : await localDownloadUri(connection, song.id).catch(() => undefined)
       ?? getStreamUrl(connection, song, Platform.OS === 'ios'),
   })));
 }
@@ -123,7 +133,7 @@ function getPlaybackQueue(items: NavidromeSong[], shuffledIds: string[] | null) 
   const seed = shuffledIds[1] ?? shuffledIds[0] ?? '';
   // Shuffle later library pages independently so fetching more music cannot reorder the current queue.
   return items.map((song, index) => {
-    const position = rank.get(song.id);
+    const position = rank.get(queueKey(song));
     if (position !== undefined) return { song, group: position, order: 0 };
     let order = 2166136261;
     for (const character of seed + song.id) order = Math.imul(order ^ character.charCodeAt(0), 16777619);
@@ -146,8 +156,9 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   const { _ } = useLingui();
   const { query, items } = useSongs();
   const queryClient = useQueryClient();
-  const [session, setSession] = useState<{ audio: AudioPlaylist; salt: string } | null>(null);
-  const audio = session && session.salt === connection?.salt ? session.audio : null;
+  const sessionKey = connection ? connection.library ? JSON.stringify(libraryAccount(connection)) : connection.salt : null;
+  const [session, setSession] = useState<{ audio: Playlist; salt: string } | null>(null);
+  const audio = session && session.salt === sessionKey ? session.audio : null;
   const [status, setStatus] = useState<PlaybackStatus | null>(null);
   const latestStatus = useRef<PlaybackStatus | null>(null);
   const [timeline] = useState(createPlaybackTimeline);
@@ -183,15 +194,18 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   const [autoplay, setAutoplay] = useState(false);
   const [repeat, setRepeat] = useState<PlayerContextValue['repeat']>('off');
   const pending = useRef(false);
-  const active = useRef<AudioPlaylist | null>(null);
+  const active = useRef<Playlist | null>(null);
   const libraryQueue = useMemo(() => {
     if (collectionQueue) return restoredQueue;
-    const songs = new Map(restoredQueue.map((song) => [song.id, song]));
-    for (const song of items) songs.set(song.id, song);
-    return [...songs.values()];
+    if (restoredQueue.some(song => song.queueKey)) return [...restoredQueue, ...items.filter(song => !restoredQueue.some(item => item.id === song.id))];
+    return mergeSongs([...restoredQueue, ...items]);
   }, [items, restoredQueue, collectionQueue]);
-  const currentSong = libraryQueue.find((song) => song.id === current?.id) ?? current;
+  const currentSong = useMemo(() => current ? { ...libraryQueue.find(song => queueKey(song) === queueKey(current)), ...current } : null, [libraryQueue, current]);
   const queue = useMemo(() => getPlaybackQueue(libraryQueue, shuffledIds), [libraryQueue, shuffledIds]);
+
+  useEffect(() => {
+    if (connection && audio instanceof MixedPlaylist) audio.updateConnection(connection);
+  }, [audio, connection]);
 
   useEffect(() => {
     scrobblePlayback.updateAccount(scrobblingEnabled ? did : null);
@@ -228,19 +242,19 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   });
 
   const favoriteMutation = useMutation({
-    mutationFn: ({ connection, id, favorite }: { connection: NavidromeConnection; id: string; favorite: boolean }) =>
-      setSongFavorite(connection, id, favorite),
+    mutationFn: ({ connection, song, favorite }: { connection: NavidromeConnection; id: string; song: NavidromeSong; favorite: boolean }) =>
+      setSongFavorite(connection, song, favorite),
     onSuccess: async (_, { connection, id, favorite }) => {
       const queryKey = ['navidrome', connection.salt, 'songs'];
       await queryClient.cancelQueries({ queryKey });
       const starred = favorite ? new Date().toISOString() : undefined;
-      if (session?.salt === connection.salt && active.current) {
+      if (session?.salt === sessionKey && active.current) {
         setCurrent((song) => song?.id === id ? { ...song, starred } : song);
         setRestoredQueue((songs) => songs.map((song) => song.id === id ? { ...song, starred } : song));
       }
       queryClient.setQueryData<InfiniteData<NavidromeSong[]>>(queryKey, (data) => data && ({
         ...data,
-        pages: data.pages.map((page) => page.map((song) => song.id === id ? { ...song, starred } : song)),
+        pages: data.pages.map((page) => Object.assign(page.map(song => song.id === id ? { ...song, starred } : song), { more: (page as NavidromeSong[] & { more?: boolean }).more })),
       }));
       void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({ queryKey: ['navidrome', connection.salt, 'song', id] });
@@ -252,13 +266,44 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     onError: () => Alert.alert(_(msg`Could not update favorite`), _(msg`Check your Navidrome connection and try again.`)),
   });
 
+  useEffect(() => {
+    if (!connection) return;
+    void retryFavorites(connection).catch(() => {});
+    const timer = setInterval(() => void retryFavorites(connection).catch(() => {}), 60000);
+    return () => clearInterval(timer);
+  }, [connection]);
+
+  const favoriteRemote = useEffectEvent(() => {
+    if (connection && currentSong && !favoriteMutation.isPending) {
+      favoriteMutation.mutate({ connection, id: currentSong.id, song: currentSong, favorite: !currentSong.starred });
+    }
+  });
+  useEffect(() => appleMusic.subscribe(event => { if (event.type === 'favorite') favoriteRemote(); }), []);
+  useEffect(() => {
+    void appleMusic.setFavorite(!!currentSong, !!currentSong?.starred).catch(() => {});
+  }, [currentSong, status?.playing]);
+
+  useEffect(() => {
+    if (!connection?.library || !current?.id) return;
+    let live = true;
+    void resolveRecording(connection, current, true).then(song => {
+      if (live) {
+        setCurrent(previous => previous?.id === song.id ? { ...song, queueKey: previous.queueKey, starred: previous.starred } : previous);
+        setRestoredQueue(previous => previous.map(item => item.id === song.id ? { ...song, queueKey: item.queueKey, starred: item.starred } : item));
+      }
+    }).catch(() => {});
+    return () => { live = false; };
+    // Only resolve when the selected recording changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection, current?.id]);
+
   const handleStatus = useEffectEvent((next: PlaybackStatus) => {
     if (preparing.current || !nativeSongs.current.length) return;
     const player = active.current;
     const song = nativeSongs.current[next.currentIndex];
     if (!song || !player) return;
     scrobblePlayback.updateAccount(scrobblingEnabled ? did : null);
-    const changed = loadedSong.current?.id !== song.id || (latestStatus.current !== null && latestStatus.current.currentIndex !== next.currentIndex);
+    const changed = !loadedSong.current || queueKey(loadedSong.current) !== queueKey(song) || (latestStatus.current !== null && latestStatus.current.currentIndex !== next.currentIndex);
     if (changed) {
       // AVQueuePlayer and ExoPlayer transition natively, even if React is asleep.
       if (loadedSong.current) scrobblePlayback.finish(loadedSong.current, (track, timestamp) => {
@@ -379,8 +424,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     let disposed = false;
-    let player: AudioPlaylist | undefined;
-    let subscription: ReturnType<AudioPlaylist['addListener']> | undefined;
+    let player: Playlist | undefined;
+    let subscription: { remove(): void } | undefined;
     let restoreTimeout: ReturnType<typeof setTimeout> | undefined;
     const appState = AppState.addEventListener('change', (state) => {
       if (state !== 'active') persistPosition();
@@ -427,7 +472,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       if (!connection) return;
       try {
         const { createAudioPlaylist, setAudioModeAsync } = await import('expo-audio');
-        const savedStorage = await openPlaybackStorage(JSON.stringify([connection.server, connection.username]));
+        const savedStorage = await openPlaybackStorage(JSON.stringify(libraryAccount(connection)));
         if (disposed) return;
         if (Platform.OS !== 'web') await setAudioModeAsync({
           playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix',
@@ -435,13 +480,20 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         if (disposed) return;
         storage.current = savedStorage;
         const saved = savedStorage?.saved;
-        player = createAudioPlaylist({ sources: [], loop: 'none' });
+        if (saved && connection.library && connection.library.servers.size) {
+          const scope = (song: NavidromeSong) => provider(song.id) ? song : withSource(legacySource(connection), song);
+          saved.queue = saved.queue.map(scope);
+          saved.recentlyPlayed = saved.recentlyPlayed.map(scope);
+          if (saved.current) saved.current = scope(saved.current);
+          saved.shuffledIds = saved.shuffledIds?.map(id => provider(id) ? id : 'lb:' + legacySource(connection) + ':' + id) ?? null;
+        }
+        player = connection.library ? new MixedPlaylist(connection) : createAudioPlaylist({ sources: [], loop: 'none' });
         active.current = player;
         // Native playback uses the device's media volume, not saved per-player gain.
         player.volume = systemVolumeAvailable ? 1 : saved?.volume ?? 1;
         player.loop = nativeLoop(saved?.repeat ?? 'off', !saved?.collectionQueue);
         timeline.update({ volume: player.volume, position: saved?.position ?? 0 });
-        subscription = player.addListener('playlistStatusUpdate', (next) => { if (!disposed) handleStatus(next); });
+        subscription = player.addListener('playlistStatusUpdate', (next: PlaybackStatus) => { if (!disposed) handleStatus(next); });
         if (saved) {
           const restored = saved.current && !saved.queue.some((song) => song.id === saved.current?.id)
             ? [saved.current, ...saved.queue] : saved.queue;
@@ -472,7 +524,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
             preparing.current = true;
             nativeSongs.current = ordered;
             for (const source of sources) player.add(source);
-            const index = ordered.findIndex(item => item.id === saved.current?.id);
+            const index = ordered.findIndex(item => saved.current && queueKey(item) === queueKey(saved.current));
             if (index >= 0) player.skipTo(index);
             player.volume = systemVolumeAvailable ? 1 : saved.volume;
             player.loop = nativeLoop(saved.repeat, !saved.collectionQueue);
@@ -481,7 +533,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
             handleStatus(player.currentStatus);
           }
         }
-        setSession({ audio: player, salt: connection.salt });
+        setSession({ audio: player, salt: sessionKey! });
       } catch {
         if (!disposed) {
           setBusy(false);
@@ -500,7 +552,9 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       player?.clearLockScreenControls();
       player?.destroy();
     };
-  }, [connection, timeline, scrobblePlayback]);
+  // Reconfigure the active mixed player without dropping the queue when settings change.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionKey, timeline, scrobblePlayback]);
 
   function reportError() {
     showPlaying(null);
@@ -531,7 +585,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   async function start(song: NavidromeSong, requestedQueue = queue, hasMore = canLoadMore) {
     const player = active.current;
     if (!player || player !== audio || !connection) return;
-    const songs = requestedQueue.some(item => item.id === song.id) ? requestedQueue : [song, ...requestedQueue];
+    const songs = requestedQueue.some(item => queueKey(item) === queueKey(song)) ? requestedQueue : [song, ...requestedQueue];
     const generation = ++nativeQueueGeneration.current;
     preparing.current = true;
     showPlaying(true);
@@ -558,7 +612,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     nativeSongs.current = songs;
     player.clear();
     for (const source of sources) player.add(source);
-    const index = songs.findIndex(item => item.id === song.id);
+    const index = songs.findIndex(item => queueKey(item) === queueKey(song));
     if (index >= 0) player.skipTo(index);
     player.volume = systemVolumeAvailable ? 1 : timeline.getSnapshot().volume;
     player.loop = nativeLoop(repeat, hasMore);
@@ -591,7 +645,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     } catch { reportError(); }
   }
 
-  const currentIndex = queue.findIndex((song) => song.id === current?.id);
+  const currentIndex = queue.findIndex(song => current && queueKey(song) === queueKey(current));
   const canLoadMore = !collectionQueue && query.hasNextPage;
   const canSkipNext = currentIndex >= 0 && (currentIndex < queue.length - 1 || canLoadMore || repeat === 'all');
   const upcoming = useMemo(() => currentIndex < 0 ? [] : queue.slice(currentIndex + 1).concat(
@@ -614,7 +668,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       }
       const next = queue.concat(additions);
       setRestoredQueue(libraryQueue.concat(additions));
-      if (shuffledIds) setShuffledIds(next.map(song => song.id));
+      if (shuffledIds) setShuffledIds(next.map(queueKey));
     });
     return () => controller.abort();
   }, [autoplay, repeat, connection, currentSong, busy, currentIndex, canLoadMore, upcoming.length, queue, libraryQueue, items, shuffledIds, sourcePlaylist]);
@@ -622,29 +676,29 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   function reorderUpcoming(id: string, offset: number) {
     if (busy || currentIndex < 0 || !Number.isFinite(offset)) return;
     const next = [...queue];
-    const from = next.findIndex(song => song.id === id);
+    const from = next.findIndex(song => queueKey(song) === id);
     if (from <= currentIndex) return;
     const to = Math.max(currentIndex + 1, Math.min(next.length - 1, from + Math.round(offset)));
     if (from === to) return;
     const [song] = next.splice(from, 1);
     next.splice(to, 0, song);
-    if (shuffledIds) setShuffledIds(next.map(song => song.id));
+    if (shuffledIds) setShuffledIds(next.map(queueKey));
     else setRestoredQueue(next);
   }
 
   const syncNativeQueue = useEffectEvent(async (requested = queue, hasMore = canLoadMore) => {
     const player = active.current;
     if (!player || player !== audio || !connection || !loadedSong.current || pending.current || preparing.current || restoring.current) return;
-    const currentId = loadedSong.current.id;
+    const currentId = queueKey(loadedSong.current);
     const previous = nativeSongs.current;
     const index = player.currentIndex;
-    const desiredIndex = requested.findIndex(song => song.id === currentId);
-    if (index < 0 || desiredIndex < 0 || previous[index]?.id !== currentId) return;
+    const desiredIndex = requested.findIndex(song => queueKey(song) === currentId);
+    if (index < 0 || desiredIndex < 0 || (!previous[index] || queueKey(previous[index]) !== currentId)) return;
     const desired = requested.slice(desiredIndex + 1);
     const existing = previous.slice(index + 1);
     const generation = ++nativeQueueGeneration.current;
     let common = 0;
-    while (common < desired.length && common < existing.length && desired[common].id === existing[common].id) common++;
+    while (common < desired.length && common < existing.length && queueKey(desired[common]) === queueKey(existing[common])) common++;
     if (common === desired.length && common === existing.length) {
       player.loop = nativeLoop(repeat, hasMore);
       return;
@@ -652,7 +706,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     const additions = desired.slice(common);
     const sources = await nativeSources(connection, additions);
     if (active.current !== player || generation !== nativeQueueGeneration.current || pending.current ||
-        preparing.current || player.currentIndex !== index || loadedSong.current?.id !== currentId) return;
+        preparing.current || player.currentIndex !== index || (!loadedSong.current || queueKey(loadedSong.current) !== currentId)) return;
     const wasCompleted = completed.current;
     // Modify only future songs, preserving the current native item and position.
     preparing.current = true;
@@ -677,16 +731,16 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   }, [audio, currentSong, queue, repeat, canLoadMore, busy]);
 
   function playCollection(songs: NavidromeSong[], id?: string, shuffle = false, playlist?: { id: string; name: string }) {
-    const unique = [...new Map(songs.map((song) => [song.id, song])).values()];
+    const unique = songs.map((song, index) => ({ ...song, queueKey: song.queueKey ?? song.id + ':' + index }));
     if (!unique.length) return;
-    const ids = unique.map((song) => song.id);
+    const ids = unique.map(queueKey);
     if (shuffle) {
       for (let index = ids.length - 1; index > 0; index--) {
         const swap = Math.floor(Math.random() * (index + 1));
         [ids[index], ids[swap]] = [ids[swap], ids[index]];
       }
     }
-    const first = unique.find((song) => song.id === (id ?? ids[0]));
+    const first = unique.find((song) => id ? song.id === id : queueKey(song) === ids[0]);
     if (!first) return;
     void run(async () => {
       setRestoredQueue(unique);
@@ -701,11 +755,9 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   function enqueueCollection(songs: NavidromeSong[], position: 'next' | 'after') {
     if (currentIndex < 0 || busy) return;
     const history = queue.slice(0, currentIndex + 1);
-    const played = new Set(history.map((song) => song.id));
-    const incoming = [...new Map(songs.map((song) => [song.id, song])).values()].filter((song) => !played.has(song.id));
+    const incoming: NavidromeSong[] = songs.map((song, index) => ({ ...song, queueKey: song.id + ':' + Date.now() + ':' + index }));
     if (!incoming.length) return;
-    const added = new Set(incoming.map((song) => song.id));
-    const remaining = queue.slice(currentIndex + 1).filter((song) => !added.has(song.id));
+    const remaining = queue.slice(currentIndex + 1);
     const next = history.concat(position === 'next' ? incoming.concat(remaining) : remaining.concat(incoming));
     setRestoredQueue(next);
     if (shuffledIds) setShuffledIds(next.map((song) => song.id));
@@ -718,12 +770,12 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       setShuffledIds(null);
       return;
     }
-    const ids = libraryQueue.filter((song) => song.id !== current?.id).map((song) => song.id);
+    const ids = libraryQueue.filter(song => !current || queueKey(song) !== queueKey(current)).map(queueKey);
     for (let index = ids.length - 1; index > 0; index--) {
       const swap = Math.floor(Math.random() * (index + 1));
       [ids[index], ids[swap]] = [ids[swap], ids[index]];
     }
-    setShuffledIds(current ? [current.id, ...ids] : ids);
+    setShuffledIds(current ? [queueKey(current), ...ids] : ids);
   }
 
   function cycleRepeat() {
@@ -780,7 +832,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         const songs = new Map(libraryQueue.map(song => [song.id, song]));
         for (const song of result.data?.pages.flat() ?? []) songs.set(song.id, song);
         expanded = getPlaybackQueue([...songs.values()], shuffledIds);
-        next = expanded[expanded.findIndex(song => song.id === current?.id) + 1];
+        next = expanded[expanded.findIndex(song => current && queueKey(song) === queueKey(current)) + 1];
         hasNextPage = result.hasNextPage;
       }
       if (!next && repeat === 'all') next = expanded[0];
@@ -833,6 +885,15 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         toggleAutoplay: () => setAutoplay(value => !value),
         canLoadMore,
         playCollection,
+        playSource: (song, source) => {
+          void run(async () => {
+            const chosen = { ...song, preferredSource: source };
+            const next = queue.some(item => item.id === song.id) ? queue.map(item => item.id === song.id ? chosen : item) : [chosen, ...queue];
+            setRestoredQueue(next);
+            setCollectionQueue(true);
+            await start(chosen, next, false);
+          }, song.id);
+        },
         enqueueCollection,
         sourcePlaylist,
         shuffle: shuffledIds !== null,
@@ -840,14 +901,14 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         toggleShuffle,
         cycleRepeat,
         favoriteBusy: favoriteMutation.isPending,
-        toggleFavorite: () => {
-          if (!connection || !currentSong || favoriteMutation.isPending) return;
-          favoriteMutation.mutate({ connection, id: currentSong.id, favorite: !currentSong.starred });
+        toggleFavorite: (song = currentSong ?? undefined) => {
+          if (!connection || !song || favoriteMutation.isPending) return;
+          favoriteMutation.mutate({ connection, id: song.id, song, favorite: !song.starred });
         },
         pendingSongId: pendingSongId ?? (status?.isBuffering && !status.error ? current?.id : undefined),
         playSong: (id) => {
-          if (current?.id === id) return toggle();
-          const queued = libraryQueue.find((item) => item.id === id);
+          if (current && queueKey(current) === id) return toggle();
+          const queued = libraryQueue.find((item) => queueKey(item) === id || item.id === id);
           const song = queued ?? items.find((item) => item.id === id);
           if (song) void run(async () => {
             if (!queued && collectionQueue) {

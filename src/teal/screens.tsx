@@ -31,6 +31,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { coverUrl, getActorStats, getLeaderboard, getMusicStats, getSongMusicStats, getPlays, getTopListenerArtists, type ChartPeriod, type TealArtist, type TealListener, type TealPlay, type TealRelease, type TealTrack } from './api';
 import { selectSongMetadata, useLocalAlbum, useLocalArtistDetails, useLocalSong } from './local-metadata';
 import { TealArtwork, useTealSongMetadata } from './artwork';
+import { needsStatsRefresh, useCachedTealStats, type TealStatsStatus } from './stats-cache';
 
 const periods = [
   { value: 'day', label: msg`Today` },
@@ -39,6 +40,9 @@ const periods = [
   { value: 'year', label: msg`Year` },
   { value: 'all', label: msg`All time` },
 ] as const;
+
+const leaderboardPeriods = periods.filter(item => item.value !== 'year');
+const detailPeriods = periods.filter(item => item.value !== 'day');
 
 function songHref(trackName: string, artist?: string, releaseMbId?: string, releaseName?: string, credits?: string[], duration?: number) {
   return { pathname: '/(tabs)/community/song', params: { trackName, artist: artist ?? '', releaseMbId: releaseMbId ?? '', releaseName: releaseName ?? '', ...(credits?.length ? { credits: JSON.stringify(credits) } : {}), ...(duration ? { duration: String(duration) } : {}) } } as Href;
@@ -61,16 +65,30 @@ function Artwork({ id, size = 48, person = false, avatar }: { id?: string; size?
   );
 }
 
-function Heading({ children }: PropsWithChildren) {
-  return <AppText accessibilityRole="header" variant="title" style={styles.heading}>{children}</AppText>;
+function StatsWarning({ stats }: { stats: TealStatsStatus }) {
+  const { _ } = useLingui();
+  const { palette } = useTheme();
+  if (!needsStatsRefresh(stats)) return null;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={_(msg`Cached statistics need a refresh`)} accessibilityHint={_(msg`Refresh statistics`)} accessibilityState={{ disabled: stats.isFetching, busy: stats.isFetching }} disabled={stats.isFetching} onPress={() => void stats.refetch()} style={[a.align_center, a.justify_center, { minWidth: 44, minHeight: 44 }]}>
+      <SymbolView name={{ ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' }} size={20} tintColor={palette.textSecondary} />
+    </Pressable>
+  );
 }
 
-function Filter({ period, setPeriod }: { period: ChartPeriod; setPeriod: (period: ChartPeriod) => void }) {
+function Heading({ children, stats }: PropsWithChildren<{ stats?: TealStatsStatus }>) {
+  return <View style={[a.flex_row, a.items_center, styles.heading]}>
+    <AppText accessibilityRole="header" variant="title" style={a.flex_shrink}>{children}</AppText>
+    {stats && <StatsWarning stats={stats} />}
+  </View>;
+}
+
+function Filter({ period, setPeriod, options = detailPeriods }: { period: ChartPeriod; setPeriod: (period: ChartPeriod) => void; options?: readonly (typeof periods)[number][] }) {
   const { _ } = useLingui();
   const { palette } = useTheme();
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filter}>
-      {periods.map(item => (
+      {options.map(item => (
         <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected: item.value === period }} onPress={() => setPeriod(item.value)} style={({ pressed }) => [styles.filterButton, { backgroundColor: item.value === period ? palette.selected : 'transparent', opacity: pressed ? 0.6 : 1 }]}>
           <AppText variant="headline" tone={item.value === period ? 'accent' : 'secondary'}>{_(item.label)}</AppText>
         </Pressable>
@@ -313,7 +331,7 @@ function CommunityContent() {
   const { session, tealAppViewUrl, profileAuthorized } = useAccount();
   const [period, setPeriod] = useState<ChartPeriod>('week');
   const [refreshing, setRefreshing] = useState(false);
-  const board = useQuery({ queryKey: ['teal', session?.did, tealAppViewUrl, 'leaderboard', period], queryFn: ({ signal }) => getLeaderboard(tealAppViewUrl, period, signal), enabled: !!session, staleTime: 60_000 });
+  const board = useCachedTealStats({ queryKey: ['teal', session?.did, tealAppViewUrl, 'leaderboard', period], queryFn: ({ signal }) => getLeaderboard(tealAppViewUrl, period, signal), enabled: !!session });
   const feed = useInfiniteQuery({ queryKey: ['teal', session?.did, tealAppViewUrl, 'plays'], queryFn: ({ signal, pageParam }) => getPlays(tealAppViewUrl, { cursor: pageParam }, signal), initialPageParam: undefined as string | undefined, getNextPageParam: page => page.cursor, enabled: !!session, staleTime: 30_000 });
   const plays = [...new Map(feed.data?.pages.flatMap(page => page.plays).map(play => [play.uri, play]) ?? []).values()];
   async function refresh() {
@@ -345,14 +363,14 @@ function CommunityContent() {
               <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={15} tintColor={palette.textSecondary} />
             </Pressable>
           )}
-          <Filter period={period} setPeriod={setPeriod} />
-          <Heading>{_(msg`Top Songs`)}</Heading>
-          <State loading={board.isPending} error={board.isError} empty={board.data?.tracks.length === 0} retry={() => void board.refetch()} />
+          <Filter period={period} setPeriod={setPeriod} options={leaderboardPeriods} />
+          <Heading stats={board}>{_(msg`Top Songs`)}</Heading>
+          <State loading={board.isPending} error={board.isError && !board.data} empty={board.data?.tracks.length === 0} retry={() => void board.refetch()} />
           {!!board.data?.tracks.length && <TrackChart tracks={board.data.tracks} />}
-          <Heading>{_(msg`Top Artists`)}</Heading>
+          <Heading stats={board}>{_(msg`Top Artists`)}</Heading>
           {board.data && <State empty={board.data.artists.length === 0} />}
           {board.data?.artists.map((artist, index) => <ArtistRow key={artist.name} artist={artist} index={index} />)}
-          <Heading>{_(msg`Top Listeners`)}</Heading>
+          <Heading stats={board}>{_(msg`Top Listeners`)}</Heading>
           <State loading={board.isPending} error={board.isError && !board.data} empty={board.data?.listeners.length === 0} retry={() => void board.refetch()} />
           {board.data?.listeners.map((listener, index) => <ListenerRow key={listener.did} listener={listener} index={index} />)}
           <Heading>{_(msg`Recent Listens`)}</Heading>
@@ -385,9 +403,9 @@ function ProfileContent({ did }: { did: string }) {
   const { session, tealAppViewUrl } = useAccount();
   const [period, setPeriod] = useState<ChartPeriod>('week');
   const profile = useActorProfile(did);
-  const stats = useQuery({ queryKey: ['teal', session?.did, tealAppViewUrl, 'actor', did, period], queryFn: ({ signal }) => getActorStats(tealAppViewUrl, did, period, signal), enabled: !!session });
+  const stats = useCachedTealStats({ queryKey: ['teal', session?.did, tealAppViewUrl, 'actor', did, period], queryFn: ({ signal }) => getActorStats(tealAppViewUrl, did, period, signal), enabled: !!session });
   const recent = useQuery({ queryKey: ['teal', session?.did, tealAppViewUrl, 'profile-plays', did], queryFn: ({ signal }) => getPlays(tealAppViewUrl, { did }, signal), enabled: !!session });
-  const topListener = useQuery({ queryKey: ['teal', session?.did, tealAppViewUrl, 'top-listener-artists', did], queryFn: ({ signal }) => getTopListenerArtists(tealAppViewUrl, did, 1000, signal), enabled: !!session, staleTime: 60_000 });
+  const topListener = useCachedTealStats({ queryKey: ['teal', session?.did, tealAppViewUrl, 'top-listener-artists', did], queryFn: ({ signal }) => getTopListenerArtists(tealAppViewUrl, did, 1000, signal), enabled: !!session });
   const topArtistNames = useMemo(() => new Set(topListener.data?.artists.map(artist => artistKey(artist.name)) ?? []), [topListener.data]);
   const handle = profile.data?.handle ? '@' + profile.data.handle : did;
   return (
@@ -400,14 +418,14 @@ function ProfileContent({ did }: { did: string }) {
       </View>
       <Filter period={period} setPeriod={setPeriod} />
       {stats.data && <Stats plays={stats.data.plays} totalPlays={stats.data.totalPlays} />}
-      <Heading>{_(msg`Top Songs`)}</Heading>
-      <State loading={stats.isPending} error={stats.isError} empty={stats.data?.tracks.length === 0} retry={() => void stats.refetch()} />
+      <Heading stats={stats}>{_(msg`Top Songs`)}</Heading>
+      <State loading={stats.isPending} error={stats.isError && !stats.data} empty={stats.data?.tracks.length === 0} retry={() => void stats.refetch()} />
       {!!stats.data?.tracks.length && <TrackChart tracks={stats.data.tracks} topArtistNames={topArtistNames} />}
       {!!stats.data?.releases.length && <>
-        <Heading>{_(msg`Top Albums`)}</Heading>
+        <Heading stats={stats}>{_(msg`Top Albums`)}</Heading>
         <ReleaseChart releases={stats.data.releases} topArtistNames={topArtistNames} />
       </>}
-      <Heading>{_(msg`Recent Listens`)}</Heading>
+      <Heading stats={topListener}>{_(msg`Recent Listens`)}</Heading>
       <State loading={recent.isPending} error={recent.isError} empty={recent.data?.plays.length === 0} retry={() => void recent.refetch()} />
       {recent.data?.plays.map(play => <PlayRow key={play.uri} play={play} topArtistNames={topArtistNames} hideListener />)}
     </DetailScroll>
@@ -459,7 +477,7 @@ function SongContent({ trackName, artist, releaseMbId, releaseName, artistCredit
   const [period, setPeriod] = useState<ChartPeriod>('all');
   const local = useLocalSong(trackName, artist, releaseName, artistCredits);
   const queryArtist = artist || local.artist;
-  const stats = useQuery({
+  const stats = useCachedTealStats({
     queryKey: ['teal', session?.did, tealAppViewUrl, 'song', queryArtist, artistCredits?.[0], trackName, period],
     queryFn: ({ signal }) => getSongMusicStats(tealAppViewUrl, queryArtist!, trackName, period, artistCredits, signal),
     enabled: !!session && !!queryArtist,
@@ -517,14 +535,17 @@ function SongContent({ trackName, artist, releaseMbId, releaseName, artistCredit
       </View>
       {!!queryArtist && <>
         <View style={[a.flex_row, a.items_center, a.gap_sm, a.justify_between, a.mx_xl, a.mt_xl]}>
-          <AppText accessibilityRole="header" variant="title" style={a.flex_shrink}>{_(msg`Listening stats`)}</AppText>
+          <View style={[a.flex_row, a.items_center, a.flex_shrink]}>
+            <AppText accessibilityRole="header" variant="title" style={a.flex_shrink}>{_(msg`Listening stats`)}</AppText>
+            <StatsWarning stats={stats} />
+          </View>
           <Host fitContents ignoreSafeArea="all" seedColor={theme.palette.accent} colorScheme={theme.scheme} style={{ maxWidth: '45%', minHeight: 44 }}>
             <Picker selectedValue={period} onValueChange={setPeriod} accessibilityLabel={_(msg`Listening period`)}>
-              {periods.map(item => <Picker.Item key={item.value} label={_(item.label)} value={item.value} />)}
+              {detailPeriods.map(item => <Picker.Item key={item.value} label={_(item.label)} value={item.value} />)}
             </Picker>
           </Host>
         </View>
-        <State loading={stats.isPending} error={stats.isError} retry={() => void stats.refetch()} />
+        <State loading={stats.isPending} error={stats.isError && !stats.data} retry={() => void stats.refetch()} />
         {stats.data && <>
           <Stats plays={stats.data.plays} totalPlays={stats.data.totalPlays} listeners={stats.data.listenerCount} centered />
           <Heading>{_(msg`Top Listeners`)}</Heading>
@@ -570,11 +591,10 @@ export function ArtistCatalogRows({ artist, tracks, releases, localSongs, localA
 
 export function useArtistRankings(artist: string, period: ChartPeriod, enabled = true, release?: string) {
   const { session, tealAppViewUrl } = useAccount();
-  return useQuery({
+  return useCachedTealStats({
     queryKey: ['teal', session?.did, tealAppViewUrl, 'artist', artist, period, release],
     queryFn: ({ signal }) => getMusicStats(tealAppViewUrl, artist, undefined, period, signal, release),
     enabled: !!artist && enabled,
-    staleTime: 60_000,
   });
 }
 
@@ -582,7 +602,10 @@ export function ArtistOverviewStats({ stats, listenerRank }: { stats: ReturnType
   const { _ } = useLingui();
   return (
     <View style={[a.w_full, a.gap_sm, a.py_md]}>
-      <AppText variant="headline" accessibilityRole="header">{_(msg`teal.fm`)}</AppText>
+      <View style={[a.flex_row, a.items_center]}>
+        <AppText variant="headline" accessibilityRole="header">{_(msg`teal.fm`)}</AppText>
+        <StatsWarning stats={stats} />
+      </View>
       <State loading={stats.isPending} error={stats.isError && !stats.data} retry={() => void stats.refetch()} />
       {stats.data && <View style={[a.flex_row, a.gap_md]}>
         <View style={a.flex_1}>
@@ -611,7 +634,7 @@ export function ArtistCommunityRankings({ period, setPeriod, stats, showStats = 
   const { _ } = useLingui();
   return (
     <View style={styles.communityRankings}>
-      <Heading>{showStats ? _(msg`teal.fm`) : _(msg`Top Listeners`)}</Heading>
+      <Heading stats={stats}>{showStats ? _(msg`teal.fm`) : _(msg`Top Listeners`)}</Heading>
       <Filter period={period} setPeriod={setPeriod} />
       <State loading={stats.isPending} error={stats.isError && !stats.data} retry={() => void stats.refetch()} />
       {stats.data && <>

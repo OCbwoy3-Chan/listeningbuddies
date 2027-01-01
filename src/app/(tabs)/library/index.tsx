@@ -30,7 +30,7 @@ export default function LibraryScreen() {
   const recentSize = Math.max(1, Math.floor(((gridWidth || Math.min(width, 720) - 2 * tokens.space.xl) - tokens.space.md) / 2));
   return <TabScroll><ScrollView style={{ flex: 1, backgroundColor: palette.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: Platform.OS === 'web' ? 170 : 24, gap: 20, width: '100%', maxWidth: 720, alignSelf: 'center' }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><AppText variant="largeTitle" accessibilityRole="header" style={{ flex: 1 }}>Library</AppText><AccountButton /></View>
-    {loading ? <ActivityIndicator color={palette.accent} /> : !connection ? <><AppText tone="secondary">Connect Navidrome to browse your music.</AppText><AppButton label="Connect Navidrome" onPress={() => router.push(accountHref)} /></> : <>
+    {loading ? <ActivityIndicator color={palette.accent} /> : !connection ? <><AppText tone="secondary">Connect a music source to browse your music.</AppText><AppButton label="Connect Music Source" onPress={() => router.push(accountHref)} /></> : <>
       <PinnedGrid />
       <View>{sections.map(section => <BrowseRow key={section.kind} title={section.title} icon={section.icon} onPress={() => router.push({ pathname: '/(tabs)/library/browse', params: { kind: section.kind } } as Href)} />)}
         {downloads.available && <BrowseRow title="Downloaded" icon={{ ios: 'arrow.down.circle', android: 'download', web: 'download' }} onPress={() => router.push(collectionHref('downloads', 'offline', 'Downloaded Music'))} />}</View>

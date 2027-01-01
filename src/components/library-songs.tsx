@@ -13,6 +13,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { DownloadProgress } from './download-progress';
 import { useDownloadAction } from './download-action';
 import { useTealShare } from './teal-share';
+import { useSourceActions } from './track-actions';
 import TrackMenu from './track-menu';
 import PinContextMenu from './library/pin-context-menu';
 import { songPin, useLibraryPins } from '@/music/library-pins';
@@ -27,6 +28,7 @@ export default function LibrarySongs() {
   const { _ } = useLingui();
   const { connection, loading } = useConnection();
   const player = usePlayer();
+  const sourceActions = useSourceActions();
   const pinStore = useLibraryPins();
   const downloads = useDownloadAction();
   const share = useTealShare();
@@ -38,9 +40,9 @@ export default function LibrarySongs() {
     if (!connection) {
       return (
         <>
-          <AppText tone="secondary">{_(msg`Connect Navidrome to browse and play songs from your library.`)}</AppText>
+          <AppText tone="secondary">{_(msg`Connect a music source to browse and play songs from your library.`)}</AppText>
           <AppButton
-            label={_(msg`Connect Navidrome`)}
+            label={_(msg`Connect Music Source`)}
             onPress={() => router.push(accountHref)}
           />
         </>
@@ -53,10 +55,10 @@ export default function LibrarySongs() {
           {songs.hasNextPage ? <Plural value={items.length} one="# song loaded" other="# songs loaded" /> : <Plural value={items.length} one="# song" other="# songs" />}
         </AppText>}
         {player.failed && <AppText tone="secondary">{_(msg`Could not play this song. Check your Navidrome connection and try again.`)}</AppText>}
-        {player.audioUnavailable && <AppText tone="secondary">{_(msg`Update your development build to enable Navidrome playback.`)}</AppText>}
+        {player.audioUnavailable && <AppText tone="secondary">{_(msg`Update your development build to enable music playback.`)}</AppText>}
         {songs.isError && !songs.isFetchNextPageError && (
           <>
-            <AppText tone="secondary">{_(msg`Could not load your Navidrome library.`)}</AppText>
+            <AppText tone="secondary">{_(msg`Could not load your music library.`)}</AppText>
             <AppButton label={_(msg`Try again`)} onPress={() => void songs.refetch()} />
           </>
         )}
@@ -100,7 +102,7 @@ export default function LibrarySongs() {
           <View style={[a.pr_xl, a.flex_row, a.items_center, a.gap_sm]}>
           <View style={[a.items_center, styles.favoriteIndicator]}>{!!item.starred && <SymbolView name={{ ios: 'star.fill', android: 'star', web: 'star' }} size={11} tintColor={t.palette.textSecondary} />}</View>
           <PinContextMenu item={songPin(item)} disabled={!player.available || (player.busy && !selected)} onPress={() => selected ? router.push(pinHref(songPin(item))) : player.playSong(item.id)} style={[a.flex_1, a.flex_row, a.items_center, a.gap_md, styles.song]}>{zoom => <>
-            {zoom(<SongArtwork coverArt={item.coverArt} size={48} radius={tokens.borderRadius.xs} />)}
+            {zoom(<SongArtwork song={item} coverArt={item.coverArt} size={48} radius={tokens.borderRadius.xs} />)}
             <View style={[a.flex_1, a.flex_row, a.items_center, a.gap_sm, styles.details]}>
               <View style={a.flex_1}>
                 <AppText numberOfLines={1} variant="headline" tone={selected ? 'accent' : 'primary'}>{item.title}</AppText>
@@ -113,7 +115,7 @@ export default function LibrarySongs() {
           </>}</PinContextMenu>
           {downloads.status([item]) === 'downloading' && <DownloadProgress progress={downloads.progress([item])} color={t.palette.accent} trackColor={t.palette.separator} size={15} />}
           {downloads.status([item]) === 'downloaded' && <SymbolView name={{ ios: 'arrow.down.circle.fill', android: 'download_done', web: 'download_done' }} size={15} tintColor={t.palette.textSecondary} />}
-          <TrackMenu tintColor={t.palette.textSecondary} menuColorScheme={scheme === 'dark' ? 'dark' : 'light'} groups={[[pinToggleAction(pinStore, songPin(item)), ...(downloads.available ? [downloads.action([item])] : []), { label: _(msg`Share Song`), icon: 'square.and.arrow.up', onPress: () => share.open('track', item.artist || '', item.title) }]]} />
+          <TrackMenu tintColor={t.palette.textSecondary} menuColorScheme={scheme === 'dark' ? 'dark' : 'light'} groups={[[pinToggleAction(pinStore, songPin(item)), ...sourceActions(item), { label: item.starred ? 'Unfavorite' : 'Favorite', icon: item.starred ? 'star.fill' : 'star', onPress: () => player.toggleFavorite(item) }, ...(downloads.available ? [downloads.action([item])] : []), { label: _(msg`Share Song`), icon: 'square.and.arrow.up', onPress: () => share.open('track', item.artist || '', item.title) }]]} />
           <View pointerEvents="none" style={[styles.separator, { backgroundColor: t.palette.separator }]} />
           </View>
         );

@@ -43,6 +43,7 @@ export type Leaderboard = {
 };
 
 export type ActorStats = {
+  stale?: boolean;
   did: string;
   period: ChartPeriod;
   totalPlays: number;
@@ -53,6 +54,7 @@ export type ActorStats = {
 };
 
 export type MusicStats = {
+  stale?: boolean;
   period: ChartPeriod;
   artist?: string;
   trackName?: string;

@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "stream.kralsei.listeningbuddies",
       "infoPlist": {
+        "NSAppleMusicUsageDescription": "Listening Buddies accesses your Apple Music library and plays music with your permission.",
         "NSLocalNetworkUsageDescription": "Listening Buddies connects to your Navidrome server on your local network.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
