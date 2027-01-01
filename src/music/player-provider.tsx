@@ -342,6 +342,36 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection, current?.id]);
 
+  function restoreLoadedPosition(player: Playlist | null, next: PlaybackStatus) {
+    if (restorePosition.current !== null) {
+      if (next.error) {
+        restorePosition.current = null;
+        restoring.current = false;
+        resumeAfterRestore.current = false;
+        setBusy(false);
+      } else if (player?.isLoaded && !restoring.current) {
+        restoring.current = true;
+        const target = restorePosition.current;
+        const position = Math.min(target, next.duration > 0 ? next.duration : target);
+        const generation = nativeQueueGeneration.current;
+        const index = player.currentIndex;
+        void player.seekTo(position).catch(() => {}).finally(() => {
+          if (active.current !== player || generation !== nativeQueueGeneration.current || player.currentIndex !== index) return;
+          restorePosition.current = null;
+          restoring.current = false;
+          const position = Number.isFinite(player.currentTime) ? Math.max(0, player.currentTime) : 0;
+          timeline.update({ position, duration: Number.isFinite(player.duration) ? Math.max(0, player.duration) : 0 });
+          if (loadedSong.current) storage.current?.savePosition(queueKey(loadedSong.current), position);
+          if (resumeAfterRestore.current) {
+            resumeAfterRestore.current = false;
+            player.play();
+          }
+          setBusy(false);
+        });
+      }
+    }
+  }
+
   const handleStatus = useEffectEvent((next: PlaybackStatus) => {
     if (follow.current || preparing.current || !nativeSongs.current.length) return;
     const player = active.current;
@@ -405,34 +435,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     }
     if (next.error || (next.didJustFinish && playbackStarted.current) || (desiredPlaying.current !== null && next.playing === desiredPlaying.current)) showPlaying(null);
     if (next.playing) playbackStarted.current = true;
-    if (restorePosition.current !== null) {
-      const player = active.current;
-      if (next.error) {
-        restorePosition.current = null;
-        restoring.current = false;
-        resumeAfterRestore.current = false;
-        setBusy(false);
-      } else if (player?.isLoaded && !restoring.current) {
-        restoring.current = true;
-        const target = restorePosition.current;
-        const position = Math.min(target, next.duration > 0 ? next.duration : target);
-        const generation = nativeQueueGeneration.current;
-        const index = player.currentIndex;
-        void player.seekTo(position).catch(() => {}).finally(() => {
-          if (active.current !== player || generation !== nativeQueueGeneration.current || player.currentIndex !== index) return;
-          restorePosition.current = null;
-          restoring.current = false;
-          const position = Number.isFinite(player.currentTime) ? Math.max(0, player.currentTime) : 0;
-          timeline.update({ position, duration: Number.isFinite(player.duration) ? Math.max(0, player.duration) : 0 });
-          persistPosition();
-          if (resumeAfterRestore.current) {
-            resumeAfterRestore.current = false;
-            player.play();
-          }
-          setBusy(false);
-        });
-      }
-    }
+    restoreLoadedPosition(player, next);
     if (restorePosition.current === null) {
       const duration = next.duration > 0 ? next.duration : latestStatus.current?.duration || song.duration || 0;
       timeline.update({
@@ -698,7 +701,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     if (resume?.id === queueKey(song) && resume.position > 0) {
       restorePosition.current = resume.position;
       resumeAfterRestore.current = shouldPlay;
-      handleStatus(player.currentStatus);
+      restoreLoadedPosition(player, player.currentStatus);
     } else if (shouldPlay) player.play();
     setRecentlyPlayed(previous => [song, ...previous.filter(item => item.id !== song.id)].slice(0, 20));
     recordCollection(song);

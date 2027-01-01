@@ -25,7 +25,7 @@ module.exports = function withListenAlongWidget(config) {
     const widgetFolder = path.join(root, targetName);
     fs.mkdirSync(widgetFolder, { recursive: true });
     const shared = path.join(config.modRequest.projectRoot, 'modules/listen-along/ios/ListenAlongAttributes.swift');
-    const sources = path.join(__dirname, 'listen-along-widget');
+    const sources = path.join(config.modRequest.projectRoot, 'plugins', 'listen-along-widget');
     fs.copyFileSync(shared, path.join(widgetFolder, 'ListenAlongAttributes.swift'));
     fs.copyFileSync(path.join(sources, 'ListenAlongWidget.swift'), path.join(widgetFolder, 'ListenAlongWidget.swift'));
     fs.copyFileSync(path.join(sources, 'StopListenAlongIntent.swift'), path.join(widgetFolder, 'StopListenAlongIntent.swift'));
