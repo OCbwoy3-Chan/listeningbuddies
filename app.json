@@ -61,6 +61,7 @@
       ],
       "expo-video",
       "./plugins/with-system-volume",
+      "./plugins/with-listen-along-widget",
       [
         "expo-localization",
         {

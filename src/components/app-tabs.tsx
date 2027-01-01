@@ -22,12 +22,12 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Label>{_(pageMessages.home)}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="community">
-        <NativeTabs.Trigger.Icon sf="person.2.fill" />
+        <NativeTabs.Trigger.Icon sf="globe" md="public" />
         <NativeTabs.Trigger.Label>{_(pageMessages.community)}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="radio">
-        <NativeTabs.Trigger.Icon sf="dot.radiowaves.left.and.right" />
-        <NativeTabs.Trigger.Label>{_(pageMessages.radio)}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="friends">
+        <NativeTabs.Trigger.Icon sf="person.2.fill" md="groups" />
+        <NativeTabs.Trigger.Label>{_(pageMessages.friends)}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="library">
         <NativeTabs.Trigger.Icon sf="music.note.list" md="library_music" />

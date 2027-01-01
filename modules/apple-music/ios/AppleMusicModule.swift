@@ -36,11 +36,22 @@ public final class AppleMusicModule: Module {
   private var isObserving = false
   private var monitoring: Task<Void, Never>?
   private var favoriteTarget: Any?
+  private var listenAlongStopObserver: NSObjectProtocol?
   private var transportTargets: [(MPRemoteCommand, Any)] = []
 
   public func definition() -> ModuleDefinition {
     Name("ListeningBuddiesAppleMusic")
     Events("onMusicEvent")
+
+    OnCreate { [weak self] in
+      self?.listenAlongStopObserver = NotificationCenter.default.addObserver(
+        forName: Notification.Name("ListeningBuddies.ListenAlongStop"), object: nil, queue: .main
+      ) { [weak self] _ in
+        Task { @MainActor in
+          self?.stopPlayback()
+        }
+      }
+    }
 
     OnStartObserving { [weak self] in
       Task { @MainActor in
@@ -55,6 +66,9 @@ public final class AppleMusicModule: Module {
       }
     }
     OnDestroy {
+      if let observer = self.listenAlongStopObserver {
+        NotificationCenter.default.removeObserver(observer)
+      }
       Task { @MainActor in
         self.isObserving = false
         self.stopMonitoring()

@@ -3,7 +3,7 @@ import { msg } from '@lingui/core/macro';
 export const pageMessages = {
   home: msg`Home`,
   community: msg`Community`,
-  radio: msg`Radio`,
+  friends: msg`Friends`,
   library: msg`Library`,
   search: msg`Search`,
 };

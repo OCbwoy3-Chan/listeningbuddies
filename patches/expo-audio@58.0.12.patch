@@ -1,0 +1,32 @@
+diff --git a/ios/AudioModule.swift b/ios/AudioModule.swift
+index 6d26c72148005a36361168310dca6ebdeead8d85..320cbfd941091bea877b1c1db0385b48c84fc875 100644
+--- a/ios/AudioModule.swift
++++ b/ios/AudioModule.swift
+@@ -635,6 +635,12 @@ public class AudioModule: Module {
+     )
+ 
+     #if os(iOS)
++    NotificationCenter.default.addObserver(
++      self,
++      selector: #selector(handleListenAlongStop(_:)),
++      name: Notification.Name("ListeningBuddies.ListenAlongStop"),
++      object: nil
++    )
+     NotificationCenter.default.addObserver(
+       self,
+       selector: #selector(handleMediaServicesReset(_:)),
+@@ -644,6 +650,14 @@ public class AudioModule: Module {
+     #endif
+   }
+ 
++  @objc private func handleListenAlongStop(_ notification: Notification) {
++    registry.allPlayables.forEach { playable in
++      playable.wasPlaying = false
++      playable.pause()
++    }
++    interruptedPlayers.removeAll()
++  }
++
+   @objc private func handleAudioSessionInterruption(_ notification: Notification) {
+     guard let userInfo = notification.userInfo,
+       let interruptionTypeRaw = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt,

@@ -117,6 +117,7 @@ jobs:
         run: |
           app="$RUNNER_TEMP/listeningbuddies-build/Build/Products/Debug-iphoneos/LB.app"
           test -d "$app"
+          test -d "$app/PlugIns/ListenAlongWidget.appex"
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$app" "$RUNNER_TEMP/Payload/"
           cd "$RUNNER_TEMP"

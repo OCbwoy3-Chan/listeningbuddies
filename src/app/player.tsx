@@ -42,6 +42,7 @@ function formatTime(seconds: number) {
 export default function PlayerScreen() {
   const { _ } = useLingui();
   const player = usePlayer();
+  const name = player.listeningAlong?.displayName || player.listeningAlong?.handle;
   const [panel, setPanel] = useState<'artwork' | 'queue' | 'lyrics'>('artwork');
   const [reordering, setReordering] = useState(false);
   const showQueue = panel === 'queue';
@@ -132,6 +133,17 @@ export default function PlayerScreen() {
           <View style={styles.header}>
             <PlayerDismissHandle compact={ios} onDismiss={close} />
           </View>
+          {player.listeningAlong && name && (
+            <View style={[a.flex_row, a.align_center, a.justify_between, a.px_lg, a.py_xs]}>
+              <View style={a.flex_1}>
+                <AppText tone="secondary" numberOfLines={1}>{_(msg`Listening with ${name}`)}</AppText>
+                {!!player.listenAlongError && <AppText tone="secondary" variant="caption">{player.listenAlongError}</AppText>}
+              </View>
+              <Pressable accessibilityRole="button" onPress={player.stopListeningAlong} style={[a.px_md, a.py_md]}>
+                <AppText variant="headline">{_(msg`Stop`)}</AppText>
+              </Pressable>
+            </View>
+          )}
           <View style={[styles.viewport, { paddingHorizontal: horizontalPadding }]} onLayout={({ nativeEvent }) => {
             const { width, height } = nativeEvent.layout;
             if (width > 0 && height > 0) setViewport((previous) => previous?.width === width && previous.height === height ? previous : { width, height });

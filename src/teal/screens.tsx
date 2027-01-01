@@ -4,10 +4,10 @@ import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useMemo, useState, type PropsWithChildren } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
+import { useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import { ActivityIndicator, AppState, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { atoms as a, tokens, useTheme } from '@/alf';
@@ -23,7 +23,7 @@ import { GlassIconButton } from '@/components/ui/glass-icon-button';
 import { pageMessages } from '@/i18n/messages';
 import { useConnection } from '@/music/connection-provider';
 import { usePlayer } from '@/music/player-provider';
-import { artistHref, profileHref } from '@/navigation/routes';
+import { accountHref, artistHref, profileHref } from '@/navigation/routes';
 import type { NavidromeAlbum, NavidromeSong } from '@/music/navidrome';
 import { getArtistCredits } from '@/music/artist-credits';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -31,6 +31,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { coverUrl, getActorStats, getLeaderboard, getMusicStats, getSongMusicStats, getPlays, getTopListenerArtists, type ChartPeriod, type TealArtist, type TealListener, type TealPlay, type TealRelease, type TealTrack } from './api';
 import { selectSongMetadata, useLocalAlbum, useLocalArtistDetails, useLocalSong } from './local-metadata';
 import { TealArtwork, useTealSongMetadata } from './artwork';
+import { getFriendsListening, getMutuals, subscribeListeningStatus, type ListeningFriend, type ListeningStatus } from './friends';
 import { needsStatsRefresh, useCachedTealStats, type TealStatsStatus } from './stats-cache';
 
 const periods = [
@@ -117,13 +118,16 @@ function SignedIn({ children }: PropsWithChildren) {
   return <CommunitySignIn />;
 }
 
-function CommunitySignIn() {
+function CommunitySignIn({ friends = false }: { friends?: boolean } = {}) {
   const { _ } = useLingui();
   const { palette } = useTheme();
   const { did, status, error, signIn, restore } = useAccount();
   const [handle, setHandle] = useState('');
   const busy = status !== 'idle';
-  const features = [
+  const features = friends ? [
+    { icon: { ios: 'person.2.fill', android: 'groups', web: 'groups' } as const, label: msg`Friends listening now` },
+    { icon: { ios: 'headphones', android: 'headphones', web: 'headphones' } as const, label: msg`Listen Along` },
+  ] : [
     { icon: { ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' } as const, label: msg`Top songs and artists` },
     { icon: { ios: 'person.2.fill', android: 'groups', web: 'groups' } as const, label: msg`Listener profiles` },
     { icon: { ios: 'music.note.list', android: 'queue_music', web: 'queue_music' } as const, label: msg`Recent listening activity` },
@@ -135,7 +139,7 @@ function CommunitySignIn() {
         <SymbolView name={{ ios: 'person.2.wave.2.fill', android: 'groups', web: 'groups' }} size={42} tintColor={palette.accent} />
       </View>
       <AppText accessibilityRole="header" variant="title" style={styles.centered}>{_(msg`Discover music together`)}</AppText>
-      <AppText tone="secondary" style={styles.centered}>{_(msg`Connect your ATProto account to see what the community is listening to.`)}</AppText>
+      <AppText tone="secondary" style={styles.centered}>{_(friends ? msg`Connect your ATProto account to see what your friends are listening to.` : msg`Connect your ATProto account to see what the community is listening to.`)}</AppText>
       <View style={styles.featureList}>
         {features.map(feature => (
           <View key={feature.icon.ios} style={styles.featureRow}>
@@ -207,6 +211,34 @@ function TrackCard({ track, index, topArtistNames }: { track: TealTrack; index: 
       <AppText variant="headline" numberOfLines={1}>{index + 1}. {local.title || track.trackName}</AppText>
       <ArtistCreditText names={local.artistCredits.length ? local.artistCredits.map(artist => artist.name) : [local.artist || track.artist || _(msg`Unknown artist`)]} topArtistNames={topArtistNames} />
       <AppText tone="secondary" variant="caption">{_(msg`${count} plays`)}</AppText>
+    </Pressable>
+  );
+}
+
+function TrackRankRow({ track, index }: { track: TealTrack; index: number }) {
+  const { _ } = useLingui();
+  const { palette } = useTheme();
+  const local = useLocalSong(track.trackName, track.artist);
+  const count = track.plays.toLocaleString();
+  return (
+    <Pressable accessibilityRole="button" onPress={() => router.push(songHref(track.trackName, track.artist, track.releaseMbId))} style={({ pressed }) => [styles.rankRow, { borderBottomColor: palette.separator, opacity: pressed ? 0.6 : 1 }]}>
+      <AppText variant="subheadline" tone="secondary" style={styles.rank}>{index + 1}</AppText>
+      <TealArtwork coverArt={local.coverArt} releaseMbId={local.releaseMbId || track.releaseMbId} artist={track.artist} track={track.trackName} size={38} />
+      <View style={a.flex_1}>
+        <AppText variant="headline" numberOfLines={1}>{local.title || track.trackName}</AppText>
+        <ArtistCreditText names={local.artistCredits.length ? local.artistCredits.map(artist => artist.name) : [local.artist || track.artist || _(msg`Unknown artist`)]} />
+      </View>
+      <AppText tone="secondary" variant="subheadline">{_(msg`${count} plays`)}</AppText>
+      <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={palette.textSecondary} size={13} />
+    </Pressable>
+  );
+}
+
+function RankToggle({ expanded, onPress }: { expanded: boolean; onPress: () => void }) {
+  const { _ } = useLingui();
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={onPress} style={[a.px_20, a.justify_center, { minHeight: 44 }]}>
+      <AppText tone="accent" variant="headline">{_(expanded ? msg`Show less` : msg`Show more`)}</AppText>
     </Pressable>
   );
 }
@@ -329,6 +361,8 @@ function CommunityContent() {
   const { _ } = useLingui();
   const { palette } = useTheme();
   const { session, tealAppViewUrl, profileAuthorized } = useAccount();
+  const [expanded, setExpanded] = useState({ tracks: false, artists: false, listeners: false });
+  const toggle = (kind: keyof typeof expanded) => setExpanded(current => ({ ...current, [kind]: !current[kind] }));
   const [period, setPeriod] = useState<ChartPeriod>('week');
   const [refreshing, setRefreshing] = useState(false);
   const board = useCachedTealStats({ queryKey: ['teal', session?.did, tealAppViewUrl, 'leaderboard', period], queryFn: ({ signal }) => getLeaderboard(tealAppViewUrl, period, signal), enabled: !!session });
@@ -366,19 +400,163 @@ function CommunityContent() {
           <Filter period={period} setPeriod={setPeriod} options={leaderboardPeriods} />
           <Heading stats={board}>{_(msg`Top Songs`)}</Heading>
           <State loading={board.isPending} error={board.isError && !board.data} empty={board.data?.tracks.length === 0} retry={() => void board.refetch()} />
-          {!!board.data?.tracks.length && <TrackChart tracks={board.data.tracks} />}
+          {board.data?.tracks.slice(0, expanded.tracks ? undefined : 5).map((track, index) => <TrackRankRow key={track.trackName + ':' + track.artist + ':' + index} track={track} index={index} />)}
+          {(board.data?.tracks.length ?? 0) > 5 && <RankToggle expanded={expanded.tracks} onPress={() => toggle('tracks')} />}
           <Heading stats={board}>{_(msg`Top Artists`)}</Heading>
           {board.data && <State empty={board.data.artists.length === 0} />}
-          {board.data?.artists.map((artist, index) => <ArtistRow key={artist.name} artist={artist} index={index} />)}
+          {board.data?.artists.slice(0, expanded.artists ? undefined : 5).map((artist, index) => <ArtistRow key={artist.name} artist={artist} index={index} />)}
+          {(board.data?.artists.length ?? 0) > 5 && <RankToggle expanded={expanded.artists} onPress={() => toggle('artists')} />}
           <Heading stats={board}>{_(msg`Top Listeners`)}</Heading>
           <State loading={board.isPending} error={board.isError && !board.data} empty={board.data?.listeners.length === 0} retry={() => void board.refetch()} />
-          {board.data?.listeners.map((listener, index) => <ListenerRow key={listener.did} listener={listener} index={index} />)}
+          {board.data?.listeners.slice(0, expanded.listeners ? undefined : 5).map((listener, index) => <ListenerRow key={listener.did} listener={listener} index={index} />)}
+          {(board.data?.listeners.length ?? 0) > 5 && <RankToggle expanded={expanded.listeners} onPress={() => toggle('listeners')} />}
           <Heading>{_(msg`Recent Listens`)}</Heading>
           <State loading={feed.isPending} error={feed.isError && !feed.data} empty={!!feed.data && plays.length === 0} retry={() => void feed.refetch()} />
         </>
       }
       ListFooterComponent={<State loading={feed.isFetchingNextPage} error={feed.isFetchNextPageError} retry={() => void feed.fetchNextPage()} />}
     /></TabScroll>
+  );
+}
+
+export function FriendsScreen() {
+  const account = useAccount();
+  const t = useTheme();
+  return (
+    <SafeAreaView edges={Platform.OS === 'ios' ? ['top'] : []} style={[a.flex_1, t.atoms.bg]}>
+      {account.session && account.status !== 'signingOut' ? (
+        <FriendsContent key={account.session.did} />
+      ) : (
+        <TabScroll><ScrollView style={a.flex_1} contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.screenContent}>
+          <MusicScreenHeader title={pageMessages.friends} />
+          <CommunitySignIn friends />
+        </ScrollView></TabScroll>
+      )}
+    </SafeAreaView>
+  );
+}
+
+function FriendsContent() {
+  const { _ } = useLingui();
+  const t = useTheme();
+  const { session } = useAccount();
+  const { listeningAlong, listenAlongError, stopListeningAlong, audioUnavailable } = usePlayer();
+  const { connection } = useConnection();
+  const focused = useIsFocused();
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  const [now, setNow] = useState(Date.now);
+  const [refreshing, setRefreshing] = useState(false);
+  const [updates, setUpdates] = useState(() => new Map<string, ListeningStatus | null>());
+  const mutuals = useQuery({
+    queryKey: ['friends', session?.did, 'mutuals'],
+    queryFn: ({ signal }) => getMutuals(session!.did, signal),
+    staleTime: 5 * 60_000,
+    refetchInterval: focused && active ? 5 * 60_000 : false,
+  });
+  const profiles = mutuals.data;
+  const activity = useQuery({
+    queryKey: ['friends', session?.did, 'status', profiles?.map(profile => profile.did)],
+    queryFn: ({ signal }) => getFriendsListening(profiles!, signal),
+    enabled: !!profiles && focused && active,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', state => setActive(state === 'active'));
+    return () => listener.remove();
+  }, []);
+  useEffect(() => {
+    if (!active || !focused || !profiles?.length) return;
+    return subscribeListeningStatus(profiles.map(profile => profile.did), (did, status) => {
+      setUpdates(previous => new Map(previous).set(did, status));
+    });
+  }, [active, focused, profiles]);
+  useEffect(() => {
+    if (!active || !focused) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active, focused]);
+
+  const initial = new Map(activity.data?.listeners.map(friend => [friend.did, friend.status]));
+  const friends = (profiles ?? []).flatMap(profile => {
+    const status = updates.has(profile.did) ? updates.get(profile.did) : initial.get(profile.did);
+    return status && Date.parse(status.expiry) > now ? [{ ...profile, status }] : [];
+  }).sort((a, b) => Date.parse(b.status.time) - Date.parse(a.status.time));
+
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      setUpdates(new Map());
+      const result = await mutuals.refetch();
+      if (result.data === profiles) await activity.refetch();
+    } finally { setRefreshing(false); }
+  }
+  const loading = mutuals.isPending || (!!profiles && activity.isPending && !friends.length);
+  const failed = mutuals.isError || activity.isError || activity.data?.failed;
+  const name = listeningAlong?.displayName || listeningAlong?.handle;
+  return (
+    <TabScroll><FlatList
+      style={t.atoms.bg}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={styles.screenContent}
+      data={friends}
+      keyExtractor={friend => friend.did}
+      renderItem={({ item }) => <FriendRow friend={item} now={now} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.palette.accent} />}
+      ListHeaderComponent={<>
+        <MusicScreenHeader title={pageMessages.friends} />
+        {listeningAlong && name && <View style={[a.mx_lg, a.py_md, a.px_md, a.rounded_lg, a.gap_sm, t.atoms.bg_selected]}>
+          <AppText variant="headline">{_(msg`Listening with ${name}`)}</AppText>
+          {!!listenAlongError && <AppText tone="secondary">{listenAlongError}</AppText>}
+          <AppButton label={_(msg`Stop listening along`)} onPress={stopListeningAlong} />
+        </View>}
+        {!connection && <View style={[a.px_20, a.gap_sm, a.py_md]}>
+          <AppText tone="secondary">{_(msg`Connect a music source to listen along with your friends.`)}</AppText>
+          <AppButton label={_(msg`Connect Music Source`)} onPress={() => router.push(accountHref)} />
+        </View>}
+        {audioUnavailable && <AppText tone="secondary" style={[a.px_20, a.py_md]}>{_(msg`Update your development build to enable music playback.`)}</AppText>}
+        <Heading>{_(msg`Listening now`)}</Heading>
+        {failed && <View style={[a.px_20, a.py_md, a.gap_sm]}>
+          <AppText tone="secondary">{_(msg`Could not load all listening activity.`)}</AppText>
+          <AppButton label={_(msg`Try Again`)} onPress={() => void refresh()} />
+        </View>}
+      </>}
+      ListEmptyComponent={loading ? <ActivityIndicator color={t.palette.accent} style={a.py_lg} /> : !failed ? <AppText tone="secondary" style={[a.px_20, a.py_md]}>{_(msg`None of your friends are listening right now.`)}</AppText> : undefined}
+    /></TabScroll>
+  );
+}
+
+function FriendRow({ friend, now }: { friend: ListeningFriend; now: number }) {
+  const { _ } = useLingui();
+  const { palette } = useTheme();
+  const { listenAlong, listeningAlong, available } = usePlayer();
+  const { item, time } = friend.status;
+  const artists = item.artists.map(artist => artist.artistName);
+  const selected = listeningAlong?.did === friend.did;
+  const duration = item.duration;
+  const progress = duration ? Math.min(1, Math.max(0, (now - Date.parse(time)) / 1000 / duration)) : undefined;
+  return (
+    <View style={[a.px_20, a.py_md, a.gap_sm, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.separator }]}>
+      <Pressable accessibilityRole="button" onPress={() => router.push(profileHref(friend.did))} style={({ pressed }) => [a.flex_row, a.items_center, a.gap_sm, { minHeight: 44, opacity: pressed ? 0.6 : 1 }]}>
+        <Artwork person avatar={friend.avatar} size={38} />
+        <View style={a.flex_1}>
+          <AppText variant="headline" numberOfLines={1}>{friend.displayName || '@' + friend.handle}</AppText>
+          {!!friend.displayName && <AppText variant="caption" tone="secondary" numberOfLines={1}>@{friend.handle}</AppText>}
+        </View>
+        <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={palette.textSecondary} size={13} />
+      </Pressable>
+      <View style={[a.flex_row, a.items_center, a.gap_md]}>
+        <TealArtwork size={64} track={item.trackName} artist={artists[0]} release={item.releaseName} releaseMbId={item.releaseMbId} />
+        <View style={[a.flex_1, a.gap_2]}>
+          <AppText variant="headline" numberOfLines={1}>{item.trackName}</AppText>
+          <ArtistCreditText names={artists.length ? artists : [_(msg`Unknown artist`)]} />
+          {progress !== undefined && <View accessible accessibilityRole="progressbar" accessibilityLabel={_(msg`Playback position`)} accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={[a.rounded_full, a.overflow_hidden, { height: tokens.space.xs, backgroundColor: palette.separator }]}>
+            <View style={[a.rounded_full, a.h_full, { width: `${progress * 100}%`, backgroundColor: palette.accent }]} />
+          </View>}
+        </View>
+      </View>
+      <AppButton label={_(selected ? msg`Listening Along` : msg`Listen Along`)} disabled={selected || !available} onPress={() => listenAlong(friend)} />
+    </View>
   );
 }
 

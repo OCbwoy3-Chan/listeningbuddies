@@ -32,10 +32,10 @@ export default function AppTabs() {
             <TabButton label={_(pageMessages.home)} icon={{ android: 'home', web: 'home' }} />
           </TabTrigger>
           <TabTrigger name="community" href={communityHref} asChild>
-            <TabButton label={_(pageMessages.community)} icon={{ android: 'groups', web: 'groups' }} />
+            <TabButton label={_(pageMessages.community)} icon={{ android: 'public', web: 'public' }} />
           </TabTrigger>
-          <TabTrigger name="radio" href="/radio" asChild>
-            <TabButton label={_(pageMessages.radio)} icon={{ android: 'radio', web: 'radio' }} />
+          <TabTrigger name="friends" href="/friends" asChild>
+            <TabButton label={_(pageMessages.friends)} icon={{ android: 'groups', web: 'groups' }} />
           </TabTrigger>
           <TabTrigger name="library" href="/library" asChild>
             <TabButton label={_(pageMessages.library)} icon={{ android: 'library_music', web: 'library_music' }} />

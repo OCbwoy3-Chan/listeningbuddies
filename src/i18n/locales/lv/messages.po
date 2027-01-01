@@ -17,14 +17,15 @@ msgstr "{0, plural, =0 {Nav ielādēta neviena dziesma} zero {Ielādētas # dzie
 msgid "{0, plural, one {# song} other {# songs}}"
 msgstr "{0, plural, =0 {# dziesmu} zero {# dziesmas} one {# dziesma} other {# dziesmas}}"
 
-#: src/teal/screens.tsx:209
-#: src/teal/screens.tsx:224
-#: src/teal/screens.tsx:244
-#: src/teal/screens.tsx:295
+#: src/teal/screens.tsx:213
+#: src/teal/screens.tsx:231
+#: src/teal/screens.tsx:256
+#: src/teal/screens.tsx:276
+#: src/teal/screens.tsx:327
 msgid "{count} plays"
 msgstr "Atskaņojumi: {count}"
 
-#: src/teal/screens.tsx:185
+#: src/teal/screens.tsx:189
 msgid "{name}, number one listener"
 msgstr ""
 
@@ -50,7 +51,7 @@ msgstr "Konta atļaujas"
 msgid "Add Navidrome Account"
 msgstr ""
 
-#: src/app/player.tsx:163
+#: src/app/player.tsx:175
 msgid "Add to favorites"
 msgstr "Pievienot izlasei"
 
@@ -67,7 +68,7 @@ msgstr "Pievienot atskaņošanas sarakstam"
 msgid "Added to playlist"
 msgstr "Pievienots atskaņošanas sarakstam"
 
-#: src/app/player.tsx:112
+#: src/app/player.tsx:113
 msgid "AirPlay"
 msgstr "AirPlay"
 
@@ -83,14 +84,18 @@ msgstr "Albuma nosaukums"
 msgid "Albums"
 msgstr "Albumi"
 
-#: src/teal/screens.tsx:41
+#: src/teal/screens.tsx:42
 msgid "All time"
 msgstr "Visu laiku"
 
-#: src/teal/screens.tsx:449
-#: src/teal/screens.tsx:613
+#: src/teal/screens.tsx:627
+#: src/teal/screens.tsx:791
 msgid "All-time plays"
 msgstr "Atskaņojumi kopā"
+
+#: src/teal/screens.tsx:436
+#~ msgid "Allow access to your Bluesky mutuals to discover friends sharing their listening status."
+#~ msgstr "Atļauj piekļuvi savstarpējiem Bluesky sekotājiem, lai redzētu draugus, kuri kopīgo savu klausīšanās statusu."
 
 #: src/components/atproto-settings.tsx:115
 msgid "Allow listening status access below to share the track currently playing."
@@ -155,8 +160,8 @@ msgstr "AT Protocol"
 
 #: src/app/account/index.tsx:99
 #: src/app/account/index.tsx:101
-#: src/teal/screens.tsx:151
-#: src/teal/screens.tsx:153
+#: src/teal/screens.tsx:155
+#: src/teal/screens.tsx:157
 msgid "ATProto handle"
 msgstr "ATProto lietotājvārds"
 
@@ -168,9 +173,13 @@ msgstr ""
 #~ msgid "Authorize Bluesky profile access in Account."
 #~ msgstr "Atļauj piekļuvi Bluesky profiliem konta iestatījumos."
 
-#: src/teal/screens.tsx:361
+#: src/teal/screens.tsx:395
 msgid "Authorize Bluesky profile access in AT Protocol settings."
 msgstr "Atļauj piekļuvi Bluesky profiliem AT Protocol iestatījumos."
+
+#: src/teal/screens.tsx:437
+#~ msgid "Authorize friends access"
+#~ msgstr "Atļaut piekļuvi draugiem"
 
 #: src/components/atproto-settings.tsx:134
 msgid "Authorize permissions"
@@ -189,7 +198,7 @@ msgstr "Atļauts"
 #~ msgid "Authorizing scrobble creation lets the app publish listens when you choose to enable scrobbling."
 #~ msgstr "Atļauja izveidot klausījumus ļauj lietotnei tos publicēt, kad ieslēdz klausījumu reģistrēšanu."
 
-#: src/app/player.tsx:324
+#: src/app/player.tsx:336
 msgid "Autoplay similar songs"
 msgstr ""
 
@@ -210,7 +219,7 @@ msgstr "Bluesky pakalpojuma starpniekserveris"
 #~ msgid "Browse library"
 #~ msgstr "Pārlūkot bibliotēku"
 
-#: src/teal/screens.tsx:73
+#: src/teal/screens.tsx:74
 msgid "Cached statistics need a refresh"
 msgstr "Kešatmiņā saglabātā statistika ir jāatjaunina"
 
@@ -250,7 +259,7 @@ msgstr "Mainīt serveri"
 msgid "Check your Navidrome connection and available storage."
 msgstr "Pārbaudiet savienojumu ar Navidrome un brīvo vietu ierīcē."
 
-#: src/music/player-provider.tsx:273
+#: src/music/player-provider.tsx:288
 msgid "Check your Navidrome connection and try again."
 msgstr "Pārbaudiet savienojumu ar Navidrome un mēģiniet vēlreiz."
 
@@ -258,7 +267,7 @@ msgstr "Pārbaudiet savienojumu ar Navidrome un mēģiniet vēlreiz."
 msgid "Checking Apple Music…"
 msgstr ""
 
-#: src/teal/screens.tsx:529
+#: src/teal/screens.tsx:707
 msgid "Choose a version from your library"
 msgstr "Izvēlieties versiju no savas bibliotēkas"
 
@@ -302,7 +311,12 @@ msgstr ""
 msgid "Connect a music source to browse and play songs from your library."
 msgstr ""
 
+#: src/teal/screens.tsx:514
+msgid "Connect a music source to listen along with your friends."
+msgstr "Savieno mūzikas avotu, lai klausītos līdzi draugiem."
+
 #: src/components/library-songs.tsx:45
+#: src/teal/screens.tsx:515
 msgid "Connect Music Source"
 msgstr ""
 
@@ -316,7 +330,7 @@ msgstr ""
 #~ msgid "Connect Navidrome to browse and play songs from your library."
 #~ msgstr "Izveidojiet savienojumu ar Navidrome, lai pārlūkotu un atskaņotu dziesmas no savas bibliotēkas."
 
-#: src/teal/screens.tsx:533
+#: src/teal/screens.tsx:711
 msgid "Connect Navidrome to play this song."
 msgstr "Savienojiet ar Navidrome, lai atskaņotu šo dziesmu."
 
@@ -324,9 +338,13 @@ msgstr "Savienojiet ar Navidrome, lai atskaņotu šo dziesmu."
 msgid "Connect your ATProto account to browse community listening activity."
 msgstr "Pievieno savu ATProto kontu, lai pārlūkotu kopienas klausīšanās aktivitāti."
 
-#: src/teal/screens.tsx:138
+#: src/teal/screens.tsx:142
 msgid "Connect your ATProto account to see what the community is listening to."
 msgstr "Savienojiet savu ATProto kontu, lai redzētu, ko klausās kopiena."
+
+#: src/teal/screens.tsx:142
+msgid "Connect your ATProto account to see what your friends are listening to."
+msgstr "Savieno savu ATProto kontu, lai redzētu, ko klausās tavi draugi."
 
 #: src/components/music-source-settings.ios.tsx:100
 msgid "Connected successfully."
@@ -337,7 +355,7 @@ msgstr ""
 msgid "Continue"
 msgstr "Turpināt"
 
-#: src/app/player.tsx:328
+#: src/app/player.tsx:340
 msgid "Continue Playing"
 msgstr "Turpināt atskaņošanu"
 
@@ -375,7 +393,7 @@ msgstr ""
 msgid "Could not connect to Navidrome. Check your server address and credentials."
 msgstr "Neizdevās izveidot savienojumu ar Navidrome. Pārbaudiet servera adresi un pieteikšanās datus."
 
-#: src/teal/screens.tsx:171
+#: src/teal/screens.tsx:175
 msgid "Could not connect your account. Please try again."
 msgstr "Neizdevās pievienot kontu. Lūdzu, mēģini vēlreiz."
 
@@ -387,6 +405,10 @@ msgstr "Neizdevās pievienot kontu. Lūdzu, mēģini vēlreiz."
 #: src/components/navidrome-settings.tsx:76
 msgid "Could not disconnect from Navidrome. Try again."
 msgstr "Neizdevās atvienoties no Navidrome. Mēģiniet vēlreiz."
+
+#: src/teal/screens.tsx:520
+msgid "Could not load all listening activity."
+msgstr "Neizdevās ielādēt visu klausīšanās aktivitāti."
 
 #: src/app/(tabs)/library/collection.tsx:253
 msgid "Could not load collection"
@@ -400,7 +422,7 @@ msgstr "Neizdevās ielādēt vairāk dziesmu."
 msgid "Could not load songs. Try again"
 msgstr ""
 
-#: src/teal/screens.tsx:106
+#: src/teal/screens.tsx:107
 msgid "Could not load teal.fm data."
 msgstr "Neizdevās ielādēt teal.fm datus."
 
@@ -413,15 +435,21 @@ msgstr ""
 #~ msgid "Could not load your Navidrome library."
 #~ msgstr "Neizdevās ielādēt jūsu Navidrome bibliotēku."
 
-#: src/music/player-provider.tsx:587
-#: src/music/player-provider.tsx:882
+#: src/music/player-provider.tsx:610
+#: src/music/player-provider.tsx:1115
 msgid "Could not play this song. Check your music sources and try again."
 msgstr ""
 
-#: src/app/player.tsx:602
+#: src/app/player.tsx:614
 #: src/components/library-songs.tsx:57
 msgid "Could not play this song. Check your Navidrome connection and try again."
 msgstr "Neizdevās atskaņot šo dziesmu. Pārbaudiet savienojumu ar Navidrome un mēģiniet vēlreiz."
+
+#: src/music/player-provider.tsx:607
+#: src/music/player-provider.tsx:811
+#: src/music/player-provider.tsx:1112
+msgid "Could not play this song. Waiting for the next track."
+msgstr "Neizdevās atskaņot šo dziesmu. Gaida nākamo dziesmu."
 
 #: src/components/music-source-settings.ios.tsx:157
 msgid "Could not reach Apple Music"
@@ -457,7 +485,7 @@ msgid "Could not sign out. Try again."
 msgstr "Neizdevās izrakstīties. Mēģiniet vēlreiz."
 
 #: src/app/(tabs)/library/collection.tsx:150
-#: src/music/player-provider.tsx:273
+#: src/music/player-provider.tsx:288
 msgid "Could not update favorite"
 msgstr "Neizdevās atjaunināt izlasi"
 
@@ -494,7 +522,7 @@ msgstr "Atspējots"
 msgid "Disconnect"
 msgstr "Atvienot"
 
-#: src/teal/screens.tsx:137
+#: src/teal/screens.tsx:141
 msgid "Discover music together"
 msgstr "Atklājiet mūziku kopā"
 
@@ -541,7 +569,7 @@ msgstr "Iespējot {0} serverī {1}"
 msgid "Enable Apple Music"
 msgstr "Iespējot Apple Music"
 
-#: src/teal/screens.tsx:360
+#: src/teal/screens.tsx:394
 msgid "Enable profile details"
 msgstr "Iespējot profila informāciju"
 
@@ -573,11 +601,19 @@ msgstr "Ievadiet servera adresi, piemēram, https://music.example.com."
 msgid "Favorite"
 msgstr "Pievienot izlasei"
 
-#: src/app/player.tsx:329
+#: src/i18n/messages.ts:6
+msgid "Friends"
+msgstr "Draugi"
+
+#: src/teal/screens.tsx:128
+msgid "Friends listening now"
+msgstr "Draugi, kuri pašlaik klausās"
+
+#: src/app/player.tsx:341
 msgid "From {sourceName}"
 msgstr "No {sourceName}"
 
-#: src/app/player.tsx:329
+#: src/app/player.tsx:341
 msgid "From your library"
 msgstr "No jūsu bibliotēkas"
 
@@ -630,12 +666,17 @@ msgstr ""
 msgid "Library"
 msgstr "Bibliotēka"
 
-#: src/teal/screens.tsx:128
+#: src/teal/screens.tsx:129
+#: src/teal/screens.tsx:558
+msgid "Listen Along"
+msgstr "Klausīties līdzi"
+
+#: src/teal/screens.tsx:132
 msgid "Listener profiles"
 msgstr "Klausītāju profili"
 
-#: src/teal/screens.tsx:453
-#: src/teal/screens.tsx:617
+#: src/teal/screens.tsx:631
+#: src/teal/screens.tsx:795
 msgid "Listeners"
 msgstr "Klausītāji"
 
@@ -643,11 +684,19 @@ msgstr "Klausītāji"
 msgid "Listening Activity"
 msgstr "Klausīšanās aktivitāte"
 
+#: src/teal/screens.tsx:558
+msgid "Listening Along"
+msgstr "Klausies līdzi"
+
 #: src/app/account/index.tsx:80
 msgid "Listening Buddies"
 msgstr "Listening Buddies"
 
-#: src/teal/screens.tsx:543
+#: src/teal/screens.tsx:518
+msgid "Listening now"
+msgstr "Pašlaik klausās"
+
+#: src/teal/screens.tsx:721
 msgid "Listening period"
 msgstr "Klausīšanās periods"
 
@@ -655,7 +704,7 @@ msgstr "Klausīšanās periods"
 msgid "Listening permissions let the app publish qualifying listens and your current track when you enable scrobbling."
 msgstr ""
 
-#: src/teal/screens.tsx:539
+#: src/teal/screens.tsx:717
 msgid "Listening stats"
 msgstr "Klausīšanās statistika"
 
@@ -663,12 +712,22 @@ msgstr "Klausīšanās statistika"
 msgid "Listening time"
 msgstr "Klausīšanās laiks"
 
-#: src/app/player.tsx:345
-#: src/app/player.tsx:466
+#. placeholder {0}: player.listeningAlong.displayName || player.listeningAlong.handle
+#: src/app/player.tsx:138
+#~ msgid "Listening with {0}"
+#~ msgstr "Klausies kopā ar {0}"
+
+#: src/app/player.tsx:139
+#: src/teal/screens.tsx:509
+msgid "Listening with {name}"
+msgstr "Klausies kopā ar {name}"
+
+#: src/app/player.tsx:357
+#: src/app/player.tsx:478
 msgid "Load more songs"
 msgstr "Ielādēt vairāk dziesmu"
 
-#: src/app/player.tsx:105
+#: src/app/player.tsx:106
 msgid "Lyrics"
 msgstr "Dziesmas vārdi"
 
@@ -680,7 +739,7 @@ msgstr ""
 msgid "Minimize player"
 msgstr "Minimizēt atskaņotāju"
 
-#: src/teal/screens.tsx:39
+#: src/teal/screens.tsx:40
 msgid "Month"
 msgstr "Mēnesis"
 
@@ -693,11 +752,11 @@ msgstr "Vairāk opciju"
 #~ msgid "More to explore"
 #~ msgstr "Vēl ko atklāt"
 
-#: src/app/player.tsx:417
+#: src/app/player.tsx:429
 msgid "Move down"
 msgstr ""
 
-#: src/app/player.tsx:417
+#: src/app/player.tsx:429
 msgid "Move up"
 msgstr ""
 
@@ -715,13 +774,13 @@ msgstr ""
 #~ msgid "New"
 #~ msgstr "Jaunumi"
 
-#: src/app/player.tsx:598
+#: src/app/player.tsx:610
 #: src/components/mini-player.tsx:38
 #: src/components/mini-player.tsx:111
 msgid "Next song"
 msgstr "Nākamā dziesma"
 
-#: src/teal/screens.tsx:588
+#: src/teal/screens.tsx:766
 msgid "No albums available"
 msgstr "Nav pieejamu albumu"
 
@@ -734,7 +793,7 @@ msgstr "Nav lejupielādētu dziesmu"
 msgid "No editable playlists"
 msgstr "Nav rediģējamu atskaņošanas sarakstu"
 
-#: src/teal/screens.tsx:110
+#: src/teal/screens.tsx:111
 msgid "No listens yet."
 msgstr "Vēl nav klausījumu."
 
@@ -746,10 +805,14 @@ msgstr "Nav pieejamu dziesmu"
 #~ msgid "No top listener rankings yet."
 #~ msgstr "Pagaidām nav pirmās vietas klausījumu topā."
 
-#: src/app/player.tsx:339
-#: src/app/player.tsx:451
+#: src/app/player.tsx:351
+#: src/app/player.tsx:463
 msgid "No upcoming songs"
 msgstr "Nav turpmāko dziesmu"
+
+#: src/teal/screens.tsx:524
+msgid "None of your friends are listening right now."
+msgstr "Pašlaik neviens no taviem draugiem neklausās mūziku."
 
 #: src/components/atproto-settings.tsx:85
 msgid "Not authorized"
@@ -767,7 +830,7 @@ msgstr "Nav pierakstījies"
 msgid "Not Playing"
 msgstr "Nekas netiek atskaņots"
 
-#: src/app/player.tsx:259
+#: src/app/player.tsx:271
 msgid "Now playing"
 msgstr ""
 
@@ -792,12 +855,12 @@ msgstr ""
 msgid "Optional metadata"
 msgstr "Papildu metadati"
 
-#: src/app/player.tsx:595
+#: src/app/player.tsx:607
 #: src/components/mini-player.tsx:96
 msgid "Pause"
 msgstr "Pauzēt"
 
-#: src/app/player.tsx:595
+#: src/app/player.tsx:607
 #: src/components/collection-play-controls.tsx:19
 #: src/components/mini-player.tsx:96
 msgid "Play"
@@ -811,7 +874,8 @@ msgstr "Atskaņot vēlāk rindā"
 msgid "Play Next"
 msgstr "Atskaņot kā nākamo"
 
-#: src/app/player.tsx:505
+#: src/app/player.tsx:517
+#: src/teal/screens.tsx:553
 msgid "Playback position"
 msgstr "Atskaņošanas pozīcija"
 
@@ -824,8 +888,8 @@ msgstr ""
 msgid "Playback subscription unavailable"
 msgstr ""
 
-#: src/music/player-provider.tsx:587
-#: src/music/player-provider.tsx:882
+#: src/music/player-provider.tsx:610
+#: src/music/player-provider.tsx:1115
 msgid "Playback unavailable"
 msgstr "Atskaņošana nav pieejama"
 
@@ -837,7 +901,7 @@ msgstr "Atskaņošanas saraksts"
 #~ msgid "Playlists"
 #~ msgstr "Atskaņošanas saraksti"
 
-#: src/teal/screens.tsx:445
+#: src/teal/screens.tsx:623
 msgid "Plays"
 msgstr "Atskaņojumi"
 
@@ -845,11 +909,11 @@ msgstr "Atskaņojumi"
 #~ msgid "Popular songs"
 #~ msgstr "Populārākās dziesmas"
 
-#: src/teal/screens.tsx:588
+#: src/teal/screens.tsx:766
 msgid "Popular songs aren’t available for this artist."
 msgstr "Šim izpildītājam populārākās dziesmas nav pieejamas."
 
-#: src/app/player.tsx:593
+#: src/app/player.tsx:605
 #: src/components/mini-player.tsx:37
 msgid "Previous song"
 msgstr "Iepriekšējā dziesma"
@@ -863,15 +927,15 @@ msgstr "Profilu pieprasījumi izmanto šo pakalpojuma starpniekserveri caur tavu
 #~ msgstr "Atbilstošie klausījumi tiek publicēti tavā ATProto kontā. Izslēdzot klausījumu reģistrēšanu, nepublicētie klausījumi tiek dzēsti."
 
 #: src/i18n/messages.ts:6
-msgid "Radio"
-msgstr "Radio"
+#~ msgid "Radio"
+#~ msgstr "Radio"
 
-#: src/teal/screens.tsx:129
+#: src/teal/screens.tsx:133
 msgid "Recent listening activity"
 msgstr "Nesenā klausīšanās aktivitāte"
 
-#: src/teal/screens.tsx:376
-#: src/teal/screens.tsx:428
+#: src/teal/screens.tsx:413
+#: src/teal/screens.tsx:606
 msgid "Recent Listens"
 msgstr "Nesen klausītās dziesmas"
 
@@ -884,11 +948,11 @@ msgstr "Nesen klausītās dziesmas"
 msgid "Reconnect"
 msgstr ""
 
-#: src/teal/screens.tsx:148
+#: src/teal/screens.tsx:152
 msgid "Reconnect account"
 msgstr "Atkārtoti pievienot kontu"
 
-#: src/teal/screens.tsx:73
+#: src/teal/screens.tsx:74
 msgid "Refresh statistics"
 msgstr "Atjaunināt statistiku"
 
@@ -902,7 +966,7 @@ msgstr ""
 msgid "Remove Download"
 msgstr "Noņemt lejupielādi"
 
-#: src/app/player.tsx:163
+#: src/app/player.tsx:175
 msgid "Remove from favorites"
 msgstr "Noņemt no izlases"
 
@@ -911,22 +975,22 @@ msgid "Remove the offline files from this device?"
 msgstr "Vai noņemt bezsaistes failus no šīs ierīces?"
 
 #. placeholder {0}: song.title
-#: src/app/player.tsx:416
+#: src/app/player.tsx:428
 msgid "Reorder {0}"
 msgstr ""
 
-#: src/app/player.tsx:312
-#: src/app/player.tsx:433
+#: src/app/player.tsx:324
+#: src/app/player.tsx:445
 msgid "Repeat off"
 msgstr "Izslēgt atkārtošanu"
 
-#: src/app/player.tsx:312
-#: src/app/player.tsx:433
+#: src/app/player.tsx:324
+#: src/app/player.tsx:445
 msgid "Repeat queue"
 msgstr "Atkārtot rindu"
 
-#: src/app/player.tsx:312
-#: src/app/player.tsx:433
+#: src/app/player.tsx:324
+#: src/app/player.tsx:445
 msgid "Repeat song"
 msgstr "Atkārtot dziesmu"
 
@@ -935,7 +999,7 @@ msgstr "Atkārtot dziesmu"
 msgid "Restore defaults"
 msgstr "Atjaunot noklusējuma iestatījumus"
 
-#: src/teal/screens.tsx:527
+#: src/teal/screens.tsx:705
 msgid "Retry Library Lookup"
 msgstr "Meklēt bibliotēkā vēlreiz"
 
@@ -964,6 +1028,10 @@ msgstr "Klausījumu reģistrēšana ir apturēta, līdz tālāk atļauj klausīj
 #: src/i18n/messages.ts:8
 msgid "Search"
 msgstr "Meklēt"
+
+#: src/teal/screens.tsx:435
+#~ msgid "See what your friends are listening to"
+#~ msgstr "Uzzini, ko klausās tavi draugi"
 
 #: src/components/music-source-settings.ios.tsx:41
 #: src/components/navidrome-settings.tsx:15
@@ -998,17 +1066,21 @@ msgstr "Kopīgot dziesmu"
 msgid "Share your listens?"
 msgstr "Kopīgot savus klausījumus?"
 
-#: src/teal/screens.tsx:172
+#: src/teal/screens.tsx:176
 msgid "Sharing your own listens is optional."
 msgstr "Savu klausījumu kopīgošana ir brīvprātīga."
 
-#: src/teal/screens.tsx:345
-#~ msgid "Show more"
-#~ msgstr "Rādīt vairāk"
+#: src/teal/screens.tsx:241
+msgid "Show less"
+msgstr "Rādīt mazāk"
+
+#: src/teal/screens.tsx:241
+msgid "Show more"
+msgstr "Rādīt vairāk"
 
 #: src/app/(tabs)/library/collection.tsx:255
-#: src/app/player.tsx:320
-#: src/app/player.tsx:443
+#: src/app/player.tsx:332
+#: src/app/player.tsx:455
 msgid "Shuffle"
 msgstr "Jauktā secībā"
 
@@ -1018,7 +1090,7 @@ msgstr "Jauktā secībā"
 #: src/components/music-source-settings.ios.tsx:104
 #: src/components/music-source-settings.ios.tsx:196
 #: src/components/navidrome-settings.tsx:40
-#: src/teal/screens.tsx:167
+#: src/teal/screens.tsx:171
 msgid "Sign In"
 msgstr "Pierakstīties"
 
@@ -1067,6 +1139,14 @@ msgstr ""
 msgid "Sort songs"
 msgstr ""
 
+#: src/app/player.tsx:143
+msgid "Stop"
+msgstr "Apturēt"
+
+#: src/teal/screens.tsx:511
+msgid "Stop listening along"
+msgstr "Pārtraukt klausīties līdzi"
+
 #: src/components/music-source-settings.ios.tsx:242
 msgid "Storage"
 msgstr ""
@@ -1076,8 +1156,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/components/atproto-settings.tsx:167
-#: src/teal/screens.tsx:606
-#: src/teal/screens.tsx:637
+#: src/teal/screens.tsx:784
+#: src/teal/screens.tsx:815
 msgid "teal.fm"
 msgstr "teal.fm"
 
@@ -1094,19 +1174,23 @@ msgstr "Lietotne izmanto šo AppView topiem, klausīšanās vēsturei un mūzika
 msgid "The displayed cache size is an estimate. Clearing caches removes temporary music files, artwork and metadata. Your downloaded songs are kept."
 msgstr ""
 
+#: src/music/player-provider.tsx:793
+msgid "This song is unavailable or has already ended. Waiting for the next track."
+msgstr "Šī dziesma nav pieejama vai jau ir beigusies. Gaida nākamo dziesmu."
+
 #: src/app/(tabs)/library/collection.tsx:172
 msgid "Title"
 msgstr ""
 
-#: src/teal/screens.tsx:37
+#: src/teal/screens.tsx:38
 msgid "Today"
 msgstr "Šodien"
 
-#: src/teal/screens.tsx:425
+#: src/teal/screens.tsx:603
 msgid "Top Albums"
 msgstr ""
 
-#: src/teal/screens.tsx:370
+#: src/teal/screens.tsx:405
 msgid "Top Artists"
 msgstr "Populārākie izpildītāji"
 
@@ -1114,21 +1198,21 @@ msgstr "Populārākie izpildītāji"
 #~ msgid "Top Listener"
 #~ msgstr "Labākais klausītājs"
 
-#: src/teal/screens.tsx:373
-#: src/teal/screens.tsx:551
-#: src/teal/screens.tsx:637
-#: src/teal/screens.tsx:643
+#: src/teal/screens.tsx:409
+#: src/teal/screens.tsx:729
+#: src/teal/screens.tsx:815
+#: src/teal/screens.tsx:821
 msgid "Top Listeners"
 msgstr "Aktīvākie klausītāji"
 
 #: src/app/(tabs)/library/collection.tsx:168
 #: src/app/(tabs)/library/collection.tsx:262
-#: src/teal/screens.tsx:367
-#: src/teal/screens.tsx:421
+#: src/teal/screens.tsx:401
+#: src/teal/screens.tsx:599
 msgid "Top Songs"
 msgstr "Populārākās dziesmas"
 
-#: src/teal/screens.tsx:127
+#: src/teal/screens.tsx:131
 msgid "Top songs and artists"
 msgstr "Populārākās dziesmas un izpildītāji"
 
@@ -1168,7 +1252,8 @@ msgstr ""
 msgid "Try again"
 msgstr "Mēģināt vēlreiz"
 
-#: src/teal/screens.tsx:107
+#: src/teal/screens.tsx:108
+#: src/teal/screens.tsx:521
 msgid "Try Again"
 msgstr "Mēģināt vēlreiz"
 
@@ -1176,7 +1261,7 @@ msgstr "Mēģināt vēlreiz"
 msgid "Turn sources off to temporarily hide their music. Accounts and downloads are kept."
 msgstr "Atspējojiet avotus, lai īslaicīgi paslēptu to mūziku. Konti un lejupielādes tiek saglabāti."
 
-#: src/teal/screens.tsx:532
+#: src/teal/screens.tsx:710
 msgid "Unavailable in your library"
 msgstr "Nav pieejama jūsu bibliotēkā"
 
@@ -1185,16 +1270,19 @@ msgstr "Nav pieejama jūsu bibliotēkā"
 msgid "Unfavorite"
 msgstr "Noņemt no izlases"
 
-#: src/teal/screens.tsx:208
+#: src/teal/screens.tsx:212
+#: src/teal/screens.tsx:229
+#: src/teal/screens.tsx:552
 msgid "Unknown artist"
 msgstr "Nezināms izpildītājs"
 
-#: src/app/player.tsx:117
-#: src/app/player.tsx:449
+#: src/app/player.tsx:118
+#: src/app/player.tsx:461
 msgid "Up next"
 msgstr "Turpinājumā"
 
 #: src/components/library-songs.tsx:58
+#: src/teal/screens.tsx:517
 msgid "Update your development build to enable music playback."
 msgstr ""
 
@@ -1207,15 +1295,19 @@ msgstr ""
 msgid "Verify that MusicKit is enabled for the installed app’s bundle identifier in the Apple Developer portal. Sideloading can change this identifier."
 msgstr ""
 
-#: src/app/player.tsx:519
+#: src/app/player.tsx:531
 msgid "Volume"
 msgstr "Skaļums"
 
-#: src/teal/screens.tsx:38
+#: src/music/player-provider.tsx:732
+msgid "Waiting for your friend to play another song."
+msgstr "Gaida, kad draugs atskaņos nākamo dziesmu."
+
+#: src/teal/screens.tsx:39
 msgid "Week"
 msgstr "Nedēļa"
 
-#: src/teal/screens.tsx:40
+#: src/teal/screens.tsx:41
 msgid "Year"
 msgstr "Gads"
 
@@ -1227,7 +1319,7 @@ msgstr "Gads"
 msgid "Your current track and qualifying listens are published publicly on your ATProto account. Turning scrobbling off clears pending listens and your listening status."
 msgstr ""
 
-#: src/teal/screens.tsx:621
+#: src/teal/screens.tsx:799
 msgid "Your listener rank"
 msgstr "Tava vieta klausītāju topā"
 
