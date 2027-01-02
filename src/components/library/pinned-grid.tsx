@@ -3,7 +3,8 @@ import { useWindowDimensions, View } from 'react-native';
 import { pinKey, useLibraryPins } from '@/music/library-pins';
 import { AppText } from '../ui';
 import PinContextMenu from './pin-context-menu';
-import { PinnedArtwork } from './pinned-artwork';
+import { SongTitle } from '../song-title';
+import { PinnedArtwork, pinSong } from './pinned-artwork';
 
 export function PinnedGrid() {
   const { pins } = useLibraryPins();
@@ -16,7 +17,7 @@ export function PinnedGrid() {
       {row.map(item => <View key={pinKey(item)} style={{ width: size, flexShrink: 0 }}>
         <PinContextMenu item={item} pinned style={{ width: size, gap: 6 }}>{artwork => <>
           {artwork(<PinnedArtwork item={item} size={size} />)}
-          <AppText numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', textAlign: 'center' }}>{item.name}</AppText>
+          {item.kind === 'song' ? <SongTitle numberOfLines={1} variant="caption" song={pinSong(item)} style={{ textAlign: 'center' }} /> : <AppText numberOfLines={1} style={{ fontSize: 13, fontWeight: '600', textAlign: 'center' }}>{item.name}</AppText>}
         </>}</PinContextMenu>
       </View>)}
     </View>)}

@@ -1,5 +1,6 @@
 import type { ScrobbleMetadata } from '@/auth/settings';
 import { getArtistCredits } from '@/music/artist-credits';
+import { enrichSongMetadata } from '@/music/recordings';
 import { mbid } from '@/music/musicbrainz';
 import { brainzRecordings, type BrainzRecording } from '@/music/musicbrainz-identity';
 import { getAlbum, getArtist, getSong, type NavidromeConnection, type NavidromeSong } from '@/music/navidrome';
@@ -87,17 +88,28 @@ export async function enrichPlayItem(item: PlayItem, song: NavidromeSong, metada
   const cancel = () => controller.abort();
   parentSignal?.addEventListener('abort', cancel, { once: true });
   if (parentSignal?.aborted) cancel();
+  let onAbort = () => {};
+  const fallback = new Promise<PlayItem>(resolve => {
+    onAbort = () => resolve(item);
+    controller.signal.addEventListener('abort', onAbort, { once: true });
+    if (controller.signal.aborted) onAbort();
+  });
   const timeout = setTimeout(cancel, 10_000);
   try {
-    return await enrich(item, song, metadata, connection, controller.signal);
+    return await Promise.race([enrich(item, song, metadata, connection, controller.signal), fallback]);
   } finally {
     clearTimeout(timeout);
+    controller.signal.removeEventListener('abort', onAbort);
     parentSignal?.removeEventListener('abort', cancel);
   }
 }
 
 async function enrich(item: PlayItem, song: NavidromeSong, metadata: ScrobbleMetadata, connection: NavidromeConnection | undefined, signal: AbortSignal): Promise<PlayItem> {
-  const result = { ...item, artists: item.artists.map(artist => ({ ...artist })) };
+  const enriched = await enrichSongMetadata(connection ?? null, song,
+    connection?.library?.enrichment ?? ['apple', 'musicbrainz', 'coverartarchive', 'itunes'], signal);
+  const updated = makePlayItem(enriched, item.playedTime, metadata);
+  const result = { ...updated, artists: updated.artists.map(artist => ({ ...artist })) };
+  song = enriched;
   if (connection) {
     // Navidrome's OpenSubsonic song musicBrainzId is the recording MBID,
     // while getAlbum/getArtist expose their respective entity IDs.

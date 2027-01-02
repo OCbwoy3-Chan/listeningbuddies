@@ -1,6 +1,9 @@
+import { SongTitle } from '@/components/song-title';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useQuery } from '@tanstack/react-query';
+import { Image } from 'expo-image';
+import { openDetail, profileHref } from '@/navigation/routes';
 import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
@@ -37,6 +40,15 @@ const accent = '#C3A6FF';
 function formatTime(seconds: number) {
   const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+function displayTrack(player: ReturnType<typeof usePlayer>): NavidromeSong | undefined {
+  if (player.song) return player.song;
+  const friend = player.listeningAlong;
+  if (!friend) return;
+  const item = friend.status.item;
+  return { id: friend.did + ':' + friend.status.time, title: item.trackName, artist: item.artists.map(artist => artist.artistName).join(', '),
+    album: item.releaseName, releaseMbId: item.releaseMbId, recordingMbId: item.recordingMbId, isrc: item.isrc, duration: item.duration };
 }
 
 export default function PlayerScreen() {
@@ -94,7 +106,7 @@ export default function PlayerScreen() {
         </View>
       ) : (
         <View style={styles.artworkArea} onLayout={({ nativeEvent }) => setArtworkHeight(nativeEvent.layout.height)}>
-          <PlayerArtwork song={player.song ?? undefined} coverArt={player.song?.coverArt} size={artworkSize} playing={!!player.song?.isPlaying} />
+          <PlayerArtwork song={displayTrack(player)} coverArt={player.song?.coverArt} size={artworkSize} playing={!!player.song?.isPlaying} />
         </View>
       )}
       <ControlTray hidden={showQueue && reordering} onMeasure={height => {
@@ -135,11 +147,14 @@ export default function PlayerScreen() {
           </View>
           {player.listeningAlong && name && (
             <View style={[a.flex_row, a.align_center, a.justify_between, a.px_lg, a.py_xs]}>
-              <View style={a.flex_1}>
-                <AppText numberOfLines={1} style={{ color: palette.playerForeground }}>{_(msg`Listening with ${name}`)}</AppText>
+              <Pressable accessibilityRole="link" onPress={() => openDetail(profileHref(player.listeningAlong!.did))} style={[a.flex_row, a.items_center, a.gap_sm, a.flex_1, { minHeight: 44 }]}>
+                {!!player.listeningAlong.avatar && <Image source={{ uri: player.listeningAlong.avatar }} style={[a.rounded_full, { width: 32, height: 32 }]} accessibilityElementsHidden />}
+                <View style={a.flex_1}>
+                  <AppText numberOfLines={1} style={{ color: palette.playerForeground }}>{_(msg`Listening with ${name}`)}</AppText>
                 {!!player.listenAlongError && <AppText variant="caption" style={{ color: palette.playerSecondary }}>{player.listenAlongError}</AppText>}
-              </View>
-              {!!player.listenAlongError && <Pressable accessibilityRole="button" onPress={player.retryListeningAlong} style={[a.px_md, a.py_md]}>
+                </View>
+              </Pressable>
+              {player.listenAlongRetryable && <Pressable accessibilityRole="button" onPress={player.retryListeningAlong} style={[a.px_md, a.py_md]}>
                 <AppText variant="headline" style={{ color: palette.playerAccent }}>{_(msg`Retry`)}</AppText>
               </Pressable>}
             </View>
@@ -168,7 +183,7 @@ function TrackDetails({ compact = false, condensed = false }: { compact?: boolea
 
   return (
     <View style={[styles.details, compact && styles.compactDetails, Platform.OS === 'ios' && [a.gap_xs, a.py_xs], condensed && [a.py_0, { marginRight: -tokens.space.xs }]]}>
-      {compact && <SongArtwork song={player.song ?? undefined} coverArt={player.song?.coverArt} size={Platform.OS === 'ios' ? 56 : 64} radius={Platform.OS === 'ios' ? tokens.borderRadius.sm : 12} />}
+      {compact && <SongArtwork song={displayTrack(player)} coverArt={player.song?.coverArt} size={Platform.OS === 'ios' ? 56 : 64} radius={Platform.OS === 'ios' ? tokens.borderRadius.sm : 12} />}
       <TrackSwipeArea style={styles.metadata} clip>
         <TrackMetadata compact={compact || condensed} artistMenu={(compact || condensed) && Platform.OS === 'ios' ? undefined : actions.artistMenu} />
       </TrackSwipeArea>
@@ -184,12 +199,13 @@ function TrackDetails({ compact = false, condensed = false }: { compact?: boolea
 
 function TrackMetadata({ compact = false, artistMenu }: { compact?: boolean; artistMenu?: ReactNode }) {
   const { _ } = useLingui();
-  const { song } = usePlayer();
+  const player = usePlayer();
+  const song = displayTrack(player);
   const { palette } = useTheme();
   return (
     <View style={styles.metadataText}>
-      <AppText accessibilityRole="header" numberOfLines={compact && Platform.OS !== 'ios' ? 2 : 1} style={[styles.songTitle, compact && styles.compactTitle, Platform.OS === 'ios' && (compact ? [typography.headline, a.font_bold] : a.font_bold)]}>{song?.title || _(playerMessages.notPlaying)}</AppText>
-      {artistMenu ?? (!!song?.artist && <AppText numberOfLines={compact && Platform.OS === 'ios' ? 1 : 2} variant={compact && Platform.OS === 'ios' ? 'subheadline' : 'body'} style={Platform.OS === 'ios' ? [!compact && styles.artist, { color: palette.playerForeground }] : styles.artist}>{song.artist}</AppText>)}
+      <SongTitle accessibilityRole="header" numberOfLines={compact && Platform.OS !== 'ios' ? 2 : 1} style={[styles.songTitle, compact && styles.compactTitle, Platform.OS === 'ios' && (compact ? [typography.headline, a.font_bold] : a.font_bold)]} song={song} fallback={_(playerMessages.notPlaying)} />
+      {(player.song ? artistMenu : undefined) ?? (!!song?.artist && <AppText numberOfLines={compact && Platform.OS === 'ios' ? 1 : 2} variant={compact && Platform.OS === 'ios' ? 'subheadline' : 'body'} style={Platform.OS === 'ios' ? [!compact && styles.artist, { color: palette.playerForeground }] : styles.artist}>{song.artist}</AppText>)}
     </View>
   );
 }
@@ -207,14 +223,15 @@ function IOSPlayerStage({ panel, onClose, lines, onReorderChange }: {
   lines: LyricLine[];
 }) {
   const { _ } = useLingui();
-  const { song } = usePlayer();
+  const player = usePlayer();
+  const song = displayTrack(player);
   const { palette } = useTheme();
   const compact = panel !== 'artwork';
   const reduced = useReducedMotion();
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [detailsHeight, setDetailsHeight] = useState(60);
   const progress = useSharedValue(0);
-  const playing = !!song?.isPlaying;
+  const playing = !!player.song?.isPlaying;
   const scale = useSharedValue(playing ? 1 : 0.73);
   const thumb = 72;
   const header = Math.max(thumb, detailsHeight);
@@ -420,7 +437,7 @@ function IOSQueueRow({ listHeight, scrollY, last, song, index, count, activeInde
       <Pressable disabled={disabled} accessibilityRole="button" onPress={onPlay} style={[a.flex_1, a.flex_row, a.items_center, a.gap_md]}>
         <SongArtwork song={song} coverArt={song.coverArt} size={48} radius={tokens.borderRadius.xs} />
         <View style={[a.flex_1, a.gap_0]}>
-          <AppText variant="body" numberOfLines={1} style={[a.font_medium, { color: palette.playerForeground }]}>{song.title}</AppText>
+          <SongTitle variant="body" numberOfLines={1} style={[a.font_medium, { color: palette.playerForeground }]} song={song} />
           {!!song.artist && <AppText variant="subheadline" numberOfLines={1} style={{ color: palette.playerMetadata }}>{song.artist}</AppText>}
         </View>
       </Pressable>
@@ -466,7 +483,7 @@ function PlayerQueue() {
             onPress={() => player.playSong(song.queueKey ?? song.id)} style={({ pressed }) => [styles.queueRow, pressed && styles.pressed]}>
             <SongArtwork song={song} coverArt={song.coverArt} size={48} radius={8} />
             <View style={styles.metadata}>
-              <AppText numberOfLines={1} variant="headline" style={{ color: foreground }}>{song.title}</AppText>
+              <SongTitle numberOfLines={1} variant="headline" style={{ color: foreground }} song={song} />
               {!!song.artist && <AppText numberOfLines={1} variant="subheadline" style={styles.queueSubtitle}>{song.artist}</AppText>}
             </View>
             <SymbolView name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }} size={14} tintColor={muted} />

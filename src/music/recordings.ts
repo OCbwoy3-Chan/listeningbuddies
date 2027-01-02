@@ -1,4 +1,4 @@
-import { appleByIsrc, appleSearch, appleSong, appleSongByCatalogId, storeCountry } from './apple-catalog';
+import { appleByIsrc, appleSearch, appleSong, appleSongByCatalogId, itunesSongs, storeAlbumArtwork, storeCountry } from './apple-catalog';
 import { lookup } from './music-cache';
 import { mbid } from './musicbrainz';
 import { brainzRecordings, findReleaseGroup, releaseGroupForRelease } from './musicbrainz-identity';
@@ -9,12 +9,13 @@ export const normalize = (s?: string) => s?.normalize('NFKC').toLowerCase().trim
 const codes = (song: Song) => [song.isrc ?? []].flat().map(x => x.replace(/[-\s]/g, '').toUpperCase()).filter(x => /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(x));
 const recording = (song: Song) => mbid(song.recordingMbId ?? song.musicBrainzId);
 const tags = (song: Song) => JSON.stringify([normalize(song.title), normalize(song.artist), normalize(song.album)]);
-const fingerprint = (song: Song) => digest(JSON.stringify([recording(song), codes(song), tags(song), song.duration]));
+const fingerprint = (song: Song) => digest(JSON.stringify([recording(song), codes(song), tags(song), song.duration, song.explicit, song.releaseMbId]));
 const versions = /\b(live|remix|acoustic|instrumental|remaster(?:ed)?|radio edit|demo|karaoke|clean|explicit|sped up|slowed)\b/gi;
 const version = (song: Song) => normalize(song.title + ' ' + (song.album ?? '')).match(versions)?.sort().join() ?? '';
 
 export function sameRecording(a: Song, b: Song) {
   if (a.id === b.id || a.catalogId && a.catalogId === b.catalogId) return true;
+  if (a.explicit !== undefined && b.explicit !== undefined && a.explicit !== b.explicit) return false;
   if (a.duration && b.duration && Math.abs(a.duration - b.duration) > 3) return false;
   if (version(a) !== version(b)) return false;
   const left = recording(a), right = recording(b);
@@ -24,6 +25,27 @@ export function sameRecording(a: Song, b: Song) {
   if (left && left === right) return true;
   return !!(a.title && a.artist && a.album && a.duration && b.duration &&
     tags(a) === tags(b) && Math.abs(a.duration - b.duration) <= 2);
+}
+
+function metadataMatch(track: Song, options: Song[]) {
+  const exact = bestMatch(track, options);
+  if (exact) return exact;
+  if (!track.title || !track.artist) {
+    const matchesById = options.filter(other =>
+      (!!recording(track) && recording(track) === recording(other) || codes(track).some(code => codes(other).includes(code)))
+      && (!track.duration || !other.duration || Math.abs(track.duration - other.duration) <= 3)
+      && (track.explicit === undefined || other.explicit === undefined || track.explicit === other.explicit));
+    if (matchesById.length === 1) return matchesById[0];
+  }
+  const matches = options.filter(other => normalize(track.title) === normalize(other.title)
+    && !!track.artist && normalize(track.artist) === normalize(other.artist)
+    && (!track.album || normalize(track.album) === normalize(other.album))
+    && (!track.duration || !other.duration || Math.abs(track.duration - other.duration) <= 3)
+    && (track.explicit === undefined || other.explicit === undefined || track.explicit === other.explicit)
+    && version(track) === version(other)
+    && (!recording(track) || !recording(other) || recording(track) === recording(other))
+    && (!codes(track).length || !codes(other).length || codes(track).some(code => codes(other).includes(code))));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 function bestMatch(track: Song, options: Song[]) {
@@ -43,6 +65,7 @@ export function linkCopies(primary: Song, others: Song[]) {
   const merged: Song = { ...primary, copies };
   for (const copy of copies) {
     merged.starred ??= copy.starred;
+    merged.explicit ??= copy.explicit;
     merged.isrc ??= copy.isrc;
     merged.recordingMbId ??= copy.recordingMbId ?? copy.musicBrainzId;
     merged.catalogId ??= copy.catalogId;
@@ -75,24 +98,24 @@ export function mergeSongs(songs: Song[]) {
 }
 
 async function brainz(song: Song, signal: AbortSignal) {
-  return lookup<Partial<Song>>('mb-resolved-v2:' + fingerprint(song), async () => {
+  return lookup<Partial<Song>>('mb-resolved-v3:' + fingerprint(song), async () => {
     const records = await brainzRecordings(song.title, song.artist, codes(song)[0], recording(song), signal);
     const matches = records.filter(record => {
       const candidate: Song = { id: record.id, recordingMbId: record.id, title: record.title,
         artist: record['artist-credit']?.map(a => a.name).join(', '),
-        album: record.releases?.some(item => normalize(item.title) === normalize(song.album)) ? song.album : undefined,
+        album: record.releases?.some(item => normalize(item.title) === normalize(song.album)) ? song.album : record.releases?.length === 1 ? record.releases[0].title : undefined,
         duration: record.length ? record.length / 1000 : undefined, isrc: record.isrcs };
-      return sameRecording(song, candidate);
+      return !!metadataMatch(song, [candidate]);
     });
     if (matches.length !== 1) return null;
     const record = matches[0];
-    const releases = record.releases?.filter(item => normalize(item.title) === normalize(song.album)) ?? [];
+    const releases = record.releases?.filter(item => !song.album || normalize(item.title) === normalize(song.album)) ?? [];
     const release = releases.length === 1 ? releases[0] : releases.find(item => mbid(item.id) === mbid(song.releaseMbId));
     const groupIds = [...new Set(releases.map(item => item['release-group']?.id))];
     const group = release ? await releaseGroupForRelease(release.id, signal).catch(() => undefined)
       : groupIds.length === 1 && groupIds[0] ? groupIds[0]
       : await findReleaseGroup(song.album, song.artist, signal).catch(() => undefined);
-    return { recordingMbId: record.id, isrc: record.isrcs, releaseMbId: release?.id,
+    return { title: record.title, album: release?.title, recordingMbId: record.id, isrc: record.isrcs, releaseMbId: release?.id,
       releaseGroupMbId: group ?? undefined,
       year: Number(release?.date?.slice(0, 4)) || undefined,
       artist: record['artist-credit']?.map(a => a.name).join(', '),
@@ -130,6 +153,8 @@ async function catalogMatch(c: Connection, song: Song, signal: AbortSignal) {
 }
 
 function fill(track: Song, extra: Partial<Song>) {
+  track.title ||= extra.title ?? "";
+  track.explicit ??= extra.explicit;
   track.isrc ??= extra.isrc;
   track.recordingMbId ??= extra.recordingMbId;
   track.artist ||= extra.artist;
@@ -142,12 +167,60 @@ function fill(track: Song, extra: Partial<Song>) {
   if (track.album && extra.album && normalize(track.album) !== normalize(extra.album)) return;
   track.album ||= extra.album;
   track.releaseMbId ??= extra.releaseMbId;
+  track.trackMbId ??= extra.trackMbId;
   track.releaseGroupMbId ??= extra.releaseGroupMbId;
   track.track ||= extra.track;
   track.discNumber ||= extra.discNumber;
   track.year ||= extra.year;
   track.genre ||= extra.genre;
-  track.coverArt ||= extra.coverArt;
+  if (extra.coverArt && extra.coverArt !== track.coverArt) {
+    if (!track.coverArt) track.coverArt = extra.coverArt;
+    else track.artworkAlternatives = [...new Set([...(track.artworkAlternatives ?? []), extra.coverArt])];
+  }
+}
+
+// Public enrichment is independent of the enabled playback sources.
+export async function enrichSongMetadata(c: Connection | null, input: Song, priority: ('apple' | 'musicbrainz' | 'coverartarchive' | 'itunes')[], signal: AbortSignal): Promise<Song> {
+  const track = { ...input };
+  const library = c?.library;
+  let musicbrainz: Partial<Song> | null | undefined;
+  for (const source of priority) {
+    if (signal.aborted) break;
+    try {
+      if (source === 'apple' && library?.appleCatalog) {
+        if (!track.title && track.album && !track.catalogId) {
+          const albums = (await appleSearch(library, [track.album, track.artist].filter(Boolean).join(' '), false, signal)).album ?? [];
+          const matches = albums.filter(album => normalize(album.name) === normalize(track.album) && normalize(album.artist) === normalize(track.artist));
+          if (matches.length === 1) fill(track, matches[0]);
+          continue;
+        }
+        const match = track.catalogId
+          ? await appleSongByCatalogId(library, track.catalogId, signal, false)
+          : metadataMatch(track, (await appleSearch(library, [track.title, track.artist].filter(Boolean).join(' '), false, signal)).song ?? []);
+        if (match) fill(track, match);
+      } else if (source === 'itunes') {
+        if (!track.title && track.album && !track.catalogId) {
+          const coverArt = await storeAlbumArtwork(track.artist ?? null, track.album, null, signal);
+          if (coverArt) fill(track, { coverArt });
+          continue;
+        }
+        const match = metadataMatch(track, await itunesSongs(track.title, track.artist, track.catalogId, signal));
+        if (match) fill(track, match);
+      } else if (source === 'musicbrainz' && (track.title || recording(track) || codes(track).length)) {
+        musicbrainz ??= await brainz(track, signal);
+        if (musicbrainz) fill(track, musicbrainz);
+      } else if (source === 'coverartarchive') {
+        // Cover Art Archive uses MusicBrainz identities even if metadata priority puts it first.
+        if (!track.releaseMbId && !track.releaseGroupMbId && (track.title || recording(track) || codes(track).length)) musicbrainz ??= await brainz(track, signal);
+        const release = mbid(track.releaseMbId ?? musicbrainz?.releaseMbId);
+        const group = mbid(track.releaseGroupMbId ?? musicbrainz?.releaseGroupMbId)
+          ?? (release ? await releaseGroupForRelease(release, signal) : await findReleaseGroup(track.album, track.artist, signal));
+        if (release) fill(track, { coverArt: 'https://coverartarchive.org/release/' + release + '/front-500' });
+        if (group) fill(track, { coverArt: 'https://coverartarchive.org/release-group/' + group + '/front-500' });
+      }
+    } catch { /* Continue to the next provider. */ }
+  }
+  return track;
 }
 
 // Resolve missing providers only for music being viewed or played.
@@ -171,32 +244,20 @@ export async function resolveRecording(c: Connection, input: Song, enrich = fals
     if (match && !request.aborted) linked = linkCopies(linked, [match]);
   });
   const enrichRecording = async () => {
-    let apple = existing.find(copy => isApple(copy.id));
-    for (const source of library.enrichment) {
-      if (request.aborted) return;
-      if (source === 'apple' && library.apple) {
-        if (!codes(linked).length && recording(linked)) {
-          const metadata = await brainz(linked, request).catch(() => undefined);
-          if (metadata && !request.aborted) fill(linked, metadata);
-        }
-        if (enrich && apple?.catalogId && (!apple.isrc || !apple.year || !apple.coverArt || !apple.genre)) {
-          const details = await appleSongByCatalogId(library, apple.catalogId, request).catch(() => undefined);
-          if (details && !request.aborted) fill(linked, details);
-        }
-        if (!apple && !request.aborted && input.title && (input.artist || codes(input).length)) {
-          apple = await catalogMatch(c, linked, request).catch(() => undefined);
-          if (apple && !request.aborted) linked = linkCopies(linked, [apple]);
-        }
-        if (apple && enrich && !request.aborted) fill(linked, apple);
-      } else if (source === 'musicbrainz' && enrich && (!linked.coverArt || !codes(linked).length || !recording(linked) || !linked.releaseGroupMbId) && (recording(linked) || linked.artist)) {
-        const metadata = await brainz(linked, request).catch(() => undefined);
-        if (request.aborted) return;
-        if (metadata) fill(linked, metadata);
-        const release = mbid(linked.releaseMbId);
-        if (release && !linked.releaseGroupMbId) linked.releaseGroupMbId = await releaseGroupForRelease(release, request).catch(() => null) ?? undefined;
-        if (linked.releaseGroupMbId) linked.coverArt ||= 'https://coverartarchive.org/release-group/' + linked.releaseGroupMbId + '/front-500';
-        if (release) linked.coverArt ||= 'https://coverartarchive.org/release/' + release + '/front-500';
+    if (enrich) {
+      const metadata = await enrichSongMetadata(c, linked, library.enrichment, request);
+      if (!request.aborted) {
+        fill(linked, metadata);
+        if (metadata.artworkAlternatives) linked.artworkAlternatives = metadata.artworkAlternatives;
       }
+    }
+    if (library.apple && !existing.some(copy => isApple(copy.id)) && input.title && (input.artist || codes(input).length)) {
+      if (!codes(linked).length && recording(linked)) {
+        const metadata = await brainz(linked, request).catch(() => undefined);
+        if (metadata && !request.aborted) fill(linked, metadata);
+      }
+      const apple = await catalogMatch(c, linked, request).catch(() => undefined);
+      if (apple && !request.aborted) linked = linkCopies(linked, [apple]);
     }
   };
   let onAbort: () => void = () => {};

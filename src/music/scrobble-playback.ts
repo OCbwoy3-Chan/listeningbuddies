@@ -33,7 +33,7 @@ export class ScrobblePlayback {
     }
   }
 
-  finish(song: NavidromeSong, submit: (song: NavidromeSong, timestamp: string) => void) {
+  finish(song: NavidromeSong, submit: (song: NavidromeSong, timestamp: string) => boolean) {
     const sample = this.sample;
     if (!sample || !sample.playing || sample.isBuffering || !this.startedAt || this.submitted) return;
     const rate = sample.playbackRate > 0 ? sample.playbackRate : 1;
@@ -43,12 +43,11 @@ export class ScrobblePlayback {
     // the tail when the elapsed playback and media duration can corroborate it.
     if (sample.duration > 0 && remaining >= 0 && remaining <= elapsed * rate + 0.35 &&
         this.listened + remaining / rate >= Math.min(sample.duration / 2, 240)) {
-      this.submitted = true;
-      submit(song, this.startedAt);
+      this.submitted = submit(song, this.startedAt);
     }
   }
 
-  update(next: AudioPlaylistStatus & { error?: unknown }, song: NavidromeSong, submit: (song: NavidromeSong, timestamp: string) => void) {
+  update(next: AudioPlaylistStatus & { error?: unknown }, song: NavidromeSong, submit: (song: NavidromeSong, timestamp: string) => boolean) {
     if (!this.account || !next.isLoaded || next.error || !Number.isFinite(next.currentTime)) {
       this.discontinuity();
       return;
@@ -80,8 +79,7 @@ export class ScrobblePlayback {
       this.startedAt ??= new Date().toISOString();
       this.listened += seconds / rate;
       if (!this.submitted && duration > 0 && this.listened >= Math.min(duration / 2, 240)) {
-        this.submitted = true;
-        submit(song, this.startedAt);
+        this.submitted = submit(song, this.startedAt);
       }
     };
 

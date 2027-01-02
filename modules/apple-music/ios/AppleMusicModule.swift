@@ -2,6 +2,7 @@ import ExpoModulesCore
 import Foundation
 import MediaPlayer
 import MusicKit
+import UIKit
 
 private enum AppleMusicBridgeError: LocalizedError {
   case unauthorized
@@ -36,11 +37,29 @@ public final class AppleMusicModule: Module {
   private var isObserving = false
   private var monitoring: Task<Void, Never>?
   private var favoriteTarget: Any?
+  @MainActor private var transitionTask: UIBackgroundTaskIdentifier = .invalid
+  private var transitionObserver: NSObjectProtocol?
   private var transportTargets: [(MPRemoteCommand, Any)] = []
 
   public func definition() -> ModuleDefinition {
     Name("ListeningBuddiesAppleMusic")
     Events("onMusicEvent")
+
+    OnCreate {
+      self.transitionObserver = NotificationCenter.default.addObserver(
+        forName: Notification.Name("ListeningBuddies.PlaybackTransition"),
+        object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.beginPlaybackTransition() }
+      }
+    }
+
+    AsyncFunction("endPlaybackTransition") { (promise: Promise) in
+      Task { @MainActor in
+        self.endPlaybackTransition()
+        promise.resolve()
+      }
+    }
 
     OnStartObserving { [weak self] in
       Task { @MainActor in
@@ -55,8 +74,10 @@ public final class AppleMusicModule: Module {
       }
     }
     OnDestroy {
+      if let observer = self.transitionObserver { NotificationCenter.default.removeObserver(observer) }
       Task { @MainActor in
         self.isObserving = false
+        self.endPlaybackTransition()
         self.stopMonitoring()
         self.stopPlayback()
         self.configureFavorite(enabled: false, active: false)
@@ -481,6 +502,21 @@ public final class AppleMusicModule: Module {
   }
 
   @MainActor
+  private func beginPlaybackTransition() {
+    guard UIApplication.shared.applicationState != .active, transitionTask == .invalid else { return }
+    transitionTask = UIApplication.shared.beginBackgroundTask(withName: "Listening Buddies track transition") { [weak self] in
+      Task { @MainActor in self?.endPlaybackTransition() }
+    }
+  }
+
+  @MainActor
+  private func endPlaybackTransition() {
+    guard transitionTask != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(transitionTask)
+    transitionTask = .invalid
+  }
+
+  @MainActor
   private func emitPlaybackStatus() {
     guard let id = loadedID, !ended else { return }
     let player = ApplicationMusicPlayer.shared
@@ -505,9 +541,11 @@ public final class AppleMusicModule: Module {
     }
     if playing { hasPlayed = true }
     let nearEnd = duration > 0 && max(position, lastPosition) >= duration - 2
+    if playing && nearEnd { beginPlaybackTransition() }
     let resetAfterEnd = paused && position < 1 && lastPosition >= max(1, duration - 2)
     if hasPlayed && ((stopped && (nearEnd || queueEmpty)) ||
                      (paused && nearEnd && (queueEmpty || resetAfterEnd))) {
+      beginPlaybackTransition()
       ended = true
       stopMonitoring()
       sendEvent("onMusicEvent", ["type": "ended", "id": id, "playing": false,

@@ -1,7 +1,9 @@
+import { SongTitle } from '@/components/song-title';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { router, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
+import { detailHref, openDetail } from '@/navigation/routes';
 import { useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, Platform, View } from 'react-native';
 
@@ -21,7 +23,7 @@ import TrackMenu, { type TrackAction } from './track-menu';
 import { AppButton, AppText } from './ui';
 
 export function collectionHref(kind: 'artist' | 'album' | 'playlist' | 'downloads' | 'favorites' | 'song', id: string, name: string, highlightSong?: string): Href {
-  return { pathname: '/(tabs)/library/collection', params: { kind, id, name, ...(highlightSong ? { highlightSong } : {}) } } as Href;
+  return detailHref('collection', { kind, id, name, ...(highlightSong ? { highlightSong } : {}) });
 }
 
 export function useSourceActions() {
@@ -75,8 +77,7 @@ export function useTrackActions(song: NavidromeSong | null) {
   const album = track.albumId && track.album ? { id: track.albumId, name: track.album } : null;
   const navigate = (kind: 'artist' | 'album' | 'playlist', id: string, name: string) => {
     const destination = collectionHref(kind, id, name, kind === 'album' ? song?.id : undefined);
-    if (router.canDismiss()) router.dismissTo(destination, { withAnchor: true });
-    else router.push(destination);
+    openDetail(destination);
   };
   const artistChoices: TrackAction[] = artists.map((artist) => ({
     label: artist.name, icon: 'person.crop.circle', onPress: () => navigate('artist', artist.id ?? '', artist.name),
@@ -95,9 +96,8 @@ export function useTrackActions(song: NavidromeSong | null) {
         if (!source.id.startsWith('home:')) return navigate('playlist', source.id, source.name);
         const destination = source.id === 'home:saved-favorites'
           ? collectionHref('favorites', 'favorites', source.name)
-          : { pathname: '/(tabs)/(home)/mix', params: { id: source.id.slice(5) } } as Href;
-        if (router.canDismiss()) router.dismissTo(destination, { withAnchor: true });
-        else router.push(destination);
+          : detailHref('mix', { id: source.id.slice(5) });
+        openDetail(destination);
       } }] : []),
     ...(album ? [{ label: _(msg`Go to Album`), subtitle: album.name, icon: 'square.stack' as const, onPress: () => navigate('album', album.id, album.name) }] : []),
     ...(artistChoices.length ? [{
@@ -150,7 +150,7 @@ export function useTrackActions(song: NavidromeSong | null) {
       </ChoiceSheet>
       <ChoiceSheet visible={dialog === 'info'} title={_(msg`Song Information`)} onClose={close}>
         <View style={{ gap: 12, padding: 8 }}>
-          <AppText variant="title">{song?.title}</AppText>
+          <SongTitle variant="title" song={song} />
           <AppText tone="secondary">{song?.artist}</AppText>
           {!!track.album && <AppText>{track.album}</AppText>}
           {!!track.year && <AppText>{track.year}</AppText>}

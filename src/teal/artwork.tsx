@@ -49,5 +49,5 @@ export function TealArtwork({ coverArt, releaseMbId, releaseGroupMbId, artist, t
     && music.data.artist?.normalize('NFKC').trim().toLowerCase() === artist?.normalize('NFKC').trim().toLowerCase()
     ? music.data : undefined;
   const fallbackUri = knownCover || coverUrl(song.data?.releaseMbId || song.data?.coverMbId || compatible?.releaseMbId);
-  return <SongArtwork releaseGroupMbId={releaseGroupMbId} coverArt={coverArt} fallbackUri={fallbackUri} onArtworkChange={onArtworkChange} size={size} radius={radius} onLocalArtworkError={() => setFailedLocal(coverArt)} />;
+  return <SongArtwork song={artist && (track || release) ? { id: [artist, track, release].join('|'), title: track ?? '', artist, album: release, releaseMbId, releaseGroupMbId } : undefined} releaseGroupMbId={releaseGroupMbId} coverArt={coverArt} fallbackUri={fallbackUri} onArtworkChange={onArtworkChange} size={size} radius={radius} onLocalArtworkError={() => setFailedLocal(coverArt)} />;
 }

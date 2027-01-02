@@ -12,6 +12,7 @@ type Desired = {
   metadata: ScrobbleMetadata;
   connection?: NavidromeConnection;
   enriched: boolean;
+  listeningAlongWith?: string;
 };
 
 async function request(session: OAuthSession, path: `/${string}`, body?: unknown) {
@@ -33,6 +34,7 @@ export function createListeningStatus(did: string) {
   let lastVersion = -1;
   const ownedTimes = new Set<string>();
   let expires = 0;
+  let lastError: string | null = null;
   let active: Promise<void> | null = null;
   let context: { session: OAuthSession; enabled: () => boolean } | null = null;
   let enrichment: AbortController | null = null;
@@ -75,7 +77,8 @@ export function createListeningStatus(did: string) {
               ownedTimes.clear();
               expires = 0;
               lastVersion = runVersion;
-            } else console.warn('teal.fm could not clear listening status; retry scheduled');
+              lastError = null;
+            } else lastError = 'Could not clear status';
           } else if (lastVersion !== runVersion || expires - Date.now() < 60_000) {
             const now = Date.now();
             const time = current.item.playedTime;
@@ -86,11 +89,12 @@ export function createListeningStatus(did: string) {
             ownedTimes.add(time);
             const response = await request(activeContext.session, '/xrpc/com.atproto.repo.putRecord', {
               repo: did, collection, rkey: 'self', validate: false,
-              record: { $type: collection, time, expiry, item: current.item },
+              record: { $type: collection, time, expiry, item: current.item, ...(current.listeningAlongWith ? { listeningAlongWith: current.listeningAlongWith } : {}) },
             });
             if (response.ok) {
               ownedTimes.clear();
               ownedTimes.add(time);
+              lastError = null;
               expires = now + ttl;
               lastVersion = runVersion;
               if (!current.enriched && desired === current) {
@@ -107,23 +111,26 @@ export function createListeningStatus(did: string) {
                   if (enrichment === controller) enrichment = null;
                 });
               }
-            } else console.warn('teal.fm listening status upload failed', response.status);
+            } else {
+              lastError = `HTTP ${response.status}`;
+              console.warn('teal.fm listening status upload failed', response.status);
+            }
           }
-        } catch { console.warn('teal.fm listening status sync failed; retry scheduled'); }
+        } catch { lastError = 'Network error'; }
       } while (runVersion !== version);
     })().finally(() => { active = null; });
     return active;
   }
 
-  function set(song: NavidromeSong | null, metadata: ScrobbleMetadata, startedAt?: string, connection?: NavidromeConnection) {
+  function set(song: NavidromeSong | null, metadata: ScrobbleMetadata, startedAt?: string, connection?: NavidromeConnection, listeningAlongWith?: string) {
     if (!song?.title.trim()) {
       if (!desired) return;
       desired = null;
     } else {
       const time = startedAt && Number.isFinite(Date.parse(startedAt)) ? new Date(startedAt).toISOString() : new Date().toISOString();
       if (desired?.song.id === song.id && (startedAt === undefined || desired.item.playedTime === time)
-        && desired.metadata.album === metadata.album && desired.metadata.duration === metadata.duration) return;
-      desired = { song, item: makePlayItem(song, time, metadata), metadata, connection, enriched: false };
+        && desired.listeningAlongWith === listeningAlongWith && desired.metadata.album === metadata.album && desired.metadata.duration === metadata.duration) return;
+      desired = { song, item: makePlayItem(song, time, metadata), metadata, connection, listeningAlongWith, enriched: false };
     }
     enrichment?.abort();
     version++;
@@ -132,6 +139,7 @@ export function createListeningStatus(did: string) {
   return {
     set,
     flush,
+    get lastError() { return lastError; },
     async clear(session: OAuthSession) {
       if (desired) {
         desired = null;

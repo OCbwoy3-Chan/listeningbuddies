@@ -91,6 +91,7 @@ enum LocalMusicLibrary {
     attributes["trackNumber"] = song.trackNumber
     attributes["discNumber"] = song.discNumber
     attributes["isrc"] = song.isrc
+    if let rating = song.contentRating { attributes["contentRating"] = rating == .explicit ? "explicit" : "clean" }
     attributes["releaseDate"] = song.releaseDate.map { ISO8601DateFormatter().string(from: $0) }
     var relationships: Resource = [:]
     if let albums = song.albums { relationships["albums"] = ["data": albums.map(albumResource)] }

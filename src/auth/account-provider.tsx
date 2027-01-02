@@ -25,13 +25,17 @@ type AccountContextValue = AccountSettings & {
   scrobbleAuthorized: boolean;
   statusAuthorized: boolean;
   scrobblingRequested: boolean;
+  pendingScrobbles: number;
+  scrobbleSyncError: string | null;
+  statusSyncError: string | null;
+  retryListeningSync: () => void;
   authorizeProfile: () => Promise<void>;
   authorizePermissions: () => Promise<void>;
   setScrobblingEnabled: (enabled: boolean) => Promise<void>;
   setAppViews: (url: string, proxy: string) => Promise<void>;
   setScrobbleMetadata: (metadata: ScrobbleMetadata) => Promise<void>;
-  enqueueScrobble: (song: NavidromeSong, playedTime: string, connection?: NavidromeConnection, entryID?: string) => Promise<boolean>;
-  setListeningStatus: (song: NavidromeSong | null, startedAt?: string, connection?: NavidromeConnection) => void;
+  enqueueScrobble: (song: NavidromeSong, playedTime: string, connection?: NavidromeConnection, entryID?: string) => boolean;
+  setListeningStatus: (song: NavidromeSong | null, startedAt?: string, connection?: NavidromeConnection, listeningAlongWith?: string) => void;
 };
 
 const AccountContext = createContext<AccountContextValue | null>(null);
@@ -46,6 +50,9 @@ export function AccountProvider({ children }: PropsWithChildren) {
   const [error, setError] = useState<AccountError>(null);
   const [settings, setSettings] = useState<AccountSettings>(savedAccount?.settings ?? DEFAULT_ACCOUNT_SETTINGS);
   const [scope, setScope] = useState('');
+  const [pendingScrobbles, setPendingScrobbles] = useState(0);
+  const [scrobbleSyncError, setScrobbleSyncError] = useState<string | null>(null);
+  const [statusSyncError, setStatusSyncError] = useState<string | null>(null);
   const permissions = getPermissions(scope, settings.bskyProxy);
   const operation = useRef(false);
   const current = useRef<{ session: OAuthSession; queue: ScrobbleQueue; listening: ListeningStatus; settings: AccountSettings; scope: string; connection?: NavidromeConnection } | null>(null);
@@ -56,12 +63,19 @@ export function AccountProvider({ children }: PropsWithChildren) {
     const activeSession = account.session;
     const enabled = () => current.current === account && account.session === activeSession && account.settings.scrobblingEnabled;
     if (getPermissions(account.scope, account.settings.bskyProxy).status) {
-      void account.listening.flush(activeSession, () => enabled() && getPermissions(account.scope, account.settings.bskyProxy).status);
+      void account.listening.flush(activeSession, () => enabled() && getPermissions(account.scope, account.settings.bskyProxy).status).then(() => {
+        if (current.current === account) setStatusSyncError(account.listening.lastError);
+      });
     }
+    setPendingScrobbles(account.queue.pendingCount);
     if (!enabled() || !getPermissions(account.scope, account.settings.bskyProxy).scrobble) return;
     void account.queue.flush(activeSession, () => current.current === account && account.session === activeSession
       && account.settings.scrobblingEnabled && getPermissions(account.scope, account.settings.bskyProxy).scrobble, account.connection)
       .then(async () => {
+        if (current.current === account) {
+          setPendingScrobbles(account.queue.pendingCount);
+          setScrobbleSyncError(account.queue.lastError);
+        }
         const info = await activeSession.getTokenInfo(false);
         if (current.current === account && account.session === activeSession && info.scope !== account.scope) {
           account.scope = info.scope;
@@ -186,6 +200,9 @@ export function AccountProvider({ children }: PropsWithChildren) {
     current.current = null;
     setSettings(DEFAULT_ACCOUNT_SETTINGS);
     setScope('');
+    setPendingScrobbles(0);
+    setScrobbleSyncError(null);
+    setStatusSyncError(null);
     setSession(null);
     try {
       if (account) {
@@ -248,7 +265,7 @@ export function AccountProvider({ children }: PropsWithChildren) {
   async function setScrobblingEnabled(enabled: boolean) {
     const account = current.current;
     if (!account || operation.current) return;
-    if (enabled && !getPermissions(account.scope, account.settings.bskyProxy).scrobble) {
+    if (enabled && (!getPermissions(account.scope, account.settings.bskyProxy).scrobble || !getPermissions(account.scope, account.settings.bskyProxy).status)) {
       await reauthorize(true, true);
       return;
     }
@@ -259,7 +276,10 @@ export function AccountProvider({ children }: PropsWithChildren) {
     try {
       if (!enabled) {
         account.queue.clear();
+        setPendingScrobbles(0);
+        setScrobbleSyncError(null);
         await account.listening.clear(account.session);
+        setStatusSyncError(account.listening.lastError);
       }
       await setStoredSession({ did: account.session.did, settings: account.settings });
       if (enabled) flush();
@@ -298,35 +318,42 @@ export function AccountProvider({ children }: PropsWithChildren) {
     }
   }
 
-  const enqueueScrobble = useCallback(async (song: NavidromeSong, playedTime: string, connection?: NavidromeConnection, entryID?: string) => {
+  const enqueueScrobble = useCallback((song: NavidromeSong, playedTime: string, connection?: NavidromeConnection, entryID?: string) => {
     const account = current.current;
     if (!settings.scrobblingEnabled || !account?.settings.scrobblingEnabled || account.session.did !== did
       || !getPermissions(account.scope, account.settings.bskyProxy).scrobble) return false;
     if (connection) account.connection = connection;
-    const queued = account.queue.enqueue(song, playedTime, account.settings.scrobbleMetadata, connection, entryID);
-    flush();
-    return queued;
+    try {
+      const queued = account.queue.enqueue(song, playedTime, account.settings.scrobbleMetadata, connection, entryID);
+      flush();
+      return queued;
+    } catch {
+      setScrobbleSyncError('Could not save queued listen');
+      return false;
+    }
   }, [did, settings.scrobblingEnabled, flush]);
 
-  const setListeningStatus = useCallback((song: NavidromeSong | null, startedAt?: string, connection?: NavidromeConnection) => {
+  const setListeningStatus = useCallback((song: NavidromeSong | null, startedAt?: string, connection?: NavidromeConnection, listeningAlongWith?: string) => {
     const account = current.current;
     if (!account || account.session.did !== did) return;
     if (connection) account.connection = connection;
-    account.listening.set(account.settings.scrobblingEnabled ? song : null, account.settings.scrobbleMetadata, startedAt, connection);
+    account.listening.set(account.settings.scrobblingEnabled ? song : null, account.settings.scrobbleMetadata, startedAt, connection, listeningAlongWith);
     if (getPermissions(account.scope, account.settings.bskyProxy).status) {
       const activeSession = account.session;
       void account.listening.flush(activeSession, () => current.current === account
         && account.session === activeSession && account.settings.scrobblingEnabled
-        && getPermissions(account.scope, account.settings.bskyProxy).status);
+        && getPermissions(account.scope, account.settings.bskyProxy).status).then(() => {
+          if (current.current === account) setStatusSyncError(account.listening.lastError);
+        });
     }
-    if (connection) flush();
-  }, [did, flush]);
+  }, [did]);
 
   return (
     <AccountContext.Provider value={{
       ...settings, scrobblingEnabled: !!session && settings.scrobblingEnabled && permissions.scrobble, did, session, status, error, signIn, signOut, restore,
       profileAuthorized: permissions.profile, scrobbleAuthorized: permissions.scrobble, statusAuthorized: permissions.status,
       scrobblingRequested: !!session && settings.scrobblingEnabled,
+      pendingScrobbles, scrobbleSyncError, statusSyncError, retryListeningSync: flush,
       authorizeProfile: () => reauthorize(permissions.scrobble || settings.scrobblingEnabled),
       authorizePermissions: () => reauthorize(true),
       setScrobblingEnabled, setAppViews, setScrobbleMetadata, enqueueScrobble, setListeningStatus,

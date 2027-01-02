@@ -1,11 +1,12 @@
 import { createAudioPlayer, type AudioPlayer, type AudioPlaylistStatus, type AudioMetadata } from 'expo-audio';
 
+import { AppState } from 'react-native';
 import { appleMusic, type AppleMusicEvent } from './apple-music';
-import { localDownloadUri, playbackUri } from './downloads';
+import { cachedPlaybackUri, localDownloadUri, playbackUri } from './downloads';
 import { getArtworkUrl, type NavidromeConnection as Connection, type NavidromeSong as Song } from './navidrome';
 import { linkCopies, resolveRecording, sameRecording } from './recordings';
 import { availableCopies, isApple, provider, rawId, serverFor } from './sources';
-import { getStreamUrl } from './subsonic';
+import { getStreamUrl, navidromeUrl } from './subsonic';
 
 type Status = AudioPlaylistStatus & { error?: unknown };
 type Candidate = { copy: Song; uri?: string };
@@ -114,6 +115,7 @@ export class MixedPlaylist {
   }
   async releaseForListenAlong() {
     this.clear();
+    void appleMusic.endPlaybackTransition().catch(() => {});
     // A native MusicKit prepare/play can finish after its JS request was cancelled.
     // Wait for those commands to settle before the Swift owner acquires the shared player.
     await Promise.allSettled([...this.appleOperations]);
@@ -125,6 +127,7 @@ export class MixedPlaylist {
 
   destroy() {
     this.clear();
+    void appleMusic.endPlaybackTransition().catch(() => {});
     this.unsubscribe();
     void appleMusic.setTransport(false).catch(() => {});
   }
@@ -176,7 +179,12 @@ export class MixedPlaylist {
     const started = !this.state.playing && values.playing;
     this.state = { ...this.state, error: undefined, didJustFinish: false, trackCount: this.trackCount, ...values };
     this.listener?.(this.state);
-    if (started && this.state.playing) this.prefetch();
+    if (started && this.state.playing) {
+      void appleMusic.endPlaybackTransition().catch(() => {});
+      this.prefetch();
+    } else if (values.error) {
+      void appleMusic.endPlaybackTransition().catch(() => {});
+    }
   }
 
   private onApple(event: AppleMusicEvent) {
@@ -228,8 +236,8 @@ export class MixedPlaylist {
     if (this.fallback) this.watch(this.fallback, false);
     const next = this.loop === 'single' ? this.currentIndex : this.currentIndex + 1;
     if (next < this.trackCount || this.loop === 'all') {
-      this.emit({ playing: false, currentTime: this.duration, didJustFinish: true });
       this.wantsPlay = true;
+      this.emit({ playing: false, currentTime: this.duration, didJustFinish: true });
       this.skipTo(next % this.trackCount);
     } else {
       this.wantsPlay = false;
@@ -252,6 +260,7 @@ export class MixedPlaylist {
   }
   pause() {
     this.wantsPlay = false;
+    void appleMusic.endPlaybackTransition().catch(() => {});
     if (this.state.isLoaded && this.fallback) this.watch(this.fallback, false);
     if (this.native) this.native.pause();
     else if (this.appleId) void this.trackApple(appleMusic.pause()).catch(() => {});
@@ -342,8 +351,12 @@ export class MixedPlaylist {
       try {
         if (choice.uri) {
           const copy = choice.copy;
+          const server = serverFor(this.connection, copy.id);
+          const raw = { ...copy, id: rawId(copy.id) };
+          // shortcut: stream an uncached background track to keep the audio transition inside iOS's limited background time.
           const uri = choice.uri.startsWith('file:') ? choice.uri
-            : await playbackUri(serverFor(this.connection, copy.id), { ...copy, id: rawId(copy.id) });
+            : AppState.currentState !== 'active' ? await cachedPlaybackUri(server, raw.id) ?? (choice.uri.includes('format=raw') ? choice.uri : navidromeUrl(server, 'stream', { id: raw.id, format: 'mp3' }))
+              : await playbackUri(server, raw);
           if (run !== this.revision || this.fallback !== retry) return;
           if (!uri) throw new Error('Could not cache song for playback');
           this.watch(retry, true);

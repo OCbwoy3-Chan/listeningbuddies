@@ -7,7 +7,7 @@ import { appleMusic, type AppleMusicStatus } from './apple-music';
 import { connectToNavidrome, createConnection, type NavidromeConnection } from './navidrome';
 import { createLibraryConnection, sourceId } from './sources';
 
-export type EnrichmentSource = 'apple' | 'musicbrainz';
+export type EnrichmentSource = 'apple' | 'musicbrainz' | 'coverartarchive' | 'itunes';
 type Registry = {
   account?: [string, string];
   servers: NavidromeConnection[];
@@ -41,7 +41,7 @@ type ConnectionContextValue = {
 const ConnectionContext = createContext<ConnectionContextValue | null>(null);
 const storageKey = 'connection';
 const registryKey = 'connections';
-const defaultEnrichment: EnrichmentSource[] = ['apple', 'musicbrainz'];
+const defaultEnrichment: EnrichmentSource[] = ['apple', 'musicbrainz', 'coverartarchive', 'itunes'];
 const emptyRegistry: Registry = { servers: [], appleEnabled: false, disabledSources: [], priority: [], enrichment: defaultEnrichment };
 let storage: Promise<MMKV> | undefined;
 

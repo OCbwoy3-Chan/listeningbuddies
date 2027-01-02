@@ -16,7 +16,7 @@ import { AccountRow } from '@/components/account-row';
 import { ListenAlongSettings } from '@/components/listen-along-settings';
 import { NavidromeSettings } from '@/components/navidrome-settings';
 import { AppText, GlassIconButton } from '@/components/ui';
-import { profileHref } from '@/navigation/routes';
+import { openDetail, profileHref } from '@/navigation/routes';
 import { Trans } from '@lingui/react/macro';
 
 export default function AccountScreen() {
@@ -42,7 +42,7 @@ export default function AccountScreen() {
         void restore();
         return;
       }
-      router.dismissTo(profileHref(session.did), { withAnchor: true });
+      openDetail(profileHref(session.did));
       return;
     }
 

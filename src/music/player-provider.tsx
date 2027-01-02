@@ -1,6 +1,7 @@
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { setIsAudioActiveAsync, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { Alert, AppState, Platform } from 'react-native';
@@ -9,6 +10,8 @@ import { useAccount } from '@/auth/account-provider';
 
 import { MixedPlaylist, queueKey } from './mixed-playlist';
 import { appleMusic } from './apple-music';
+import { isAppleArtworkRef, resolveAppleArtwork } from './apple-artwork';
+import { useEnrichedSong } from './use-enriched-song';
 import { retryFavorites } from './favorites';
 import { resolveRecording, mergeSongs } from './recordings';
 import { availableCopies, copiesOf, digest, provider, legacySource, libraryAccount, withSource } from './sources';
@@ -50,6 +53,7 @@ type PlaybackStatus = AudioPlaylistStatus & { error?: unknown };
 type PlayerContextValue = {
   listeningAlong: ListeningFriend | null;
   listenAlongError: string | null;
+  listenAlongRetryable: boolean;
   listenAlong: (friend: ListeningFriend) => void;
   stopListeningAlong: () => void;
   retryListeningAlong: () => void;
@@ -91,6 +95,7 @@ type PlayerContextValue = {
 const disconnectedPlayer: PlayerContextValue = {
   listeningAlong: null,
   listenAlongError: null,
+  listenAlongRetryable: false,
   listenAlong: () => {},
   stopListeningAlong: () => {},
   retryListeningAlong: () => {},
@@ -228,6 +233,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
   const [repeat, setRepeat] = useState<PlayerContextValue['repeat']>('off');
   const [listeningAlong, setListeningAlong] = useState<ListeningFriend | null>(null);
   const [listenAlongError, setListenAlongError] = useState<string | null>(null);
+  const [listenAlongRetryable, setListenAlongRetryable] = useState(false);
   const follow = useRef<FollowSession | null>(null);
   const ownership = useRef<Promise<void>>(Promise.resolve());
   const submitted = useRef(new Set<string>());
@@ -241,11 +247,37 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     return mergeSongs([...restoredQueue, ...items]);
   }, [items, restoredQueue, collectionQueue]);
   const currentSong = useMemo(() => current ? { ...libraryQueue.find(song => queueKey(song) === queueKey(current)), ...current } : null, [libraryQueue, current]);
+  const displaySong = useEnrichedSong((listeningAlong ? followTrack : currentSong) ?? undefined);
   const canLoadMore = !collectionQueue && query.hasNextPage;
   const queue = useMemo(() => getPlaybackQueue(
     connection?.library ? libraryQueue.filter(song => (current && queueKey(song) === queueKey(current)) || availableCopies(connection, song).length > 0) : libraryQueue,
     shuffledIds,
   ), [connection, libraryQueue, current, shuffledIds]);
+
+  useEffect(() => {
+    if (!connection || !audio || !displaySong || listeningAlong || !status?.isLoaded) return;
+    const controller = new AbortController();
+    const song = displaySong;
+    const update = async () => {
+      let artworkUrl: string | undefined;
+      for (const candidate of [...new Set([song.coverArt, ...(song.artworkAlternatives ?? [])])]) {
+        if (!candidate || controller.signal.aborted) continue;
+        const uri = isAppleArtworkRef(candidate)
+          ? await resolveAppleArtwork(candidate, 400, controller.signal, true).catch(() => undefined)
+          : getArtworkUrl(connection, candidate, 400);
+        if (!uri) continue;
+        if (uri.startsWith('file:') || await Image.prefetch(uri).catch(() => false)) {
+          artworkUrl = uri;
+          break;
+        }
+      }
+      if (!controller.signal.aborted && active.current === audio && loadedSong.current && queueKey(loadedSong.current) === queueKey(song)) {
+        audio.updateLockScreenMetadata({ title: song.title, artist: song.artist, albumTitle: song.album, artworkUrl });
+      }
+    };
+    void update();
+    return () => controller.abort();
+  }, [connection, audio, displaySong, listeningAlong, status?.isLoaded]);
 
   useEffect(() => { nativeQueueGeneration.current++; }, [connection?.salt]);
 
@@ -378,6 +410,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     const player = active.current;
     const song = nativeSongs.current[next.currentIndex];
     if (!song || !player) return;
+    const enrichedTrack = (track: NavidromeSong) => displaySong && queueKey(displaySong) === queueKey(track) ? displaySong : track;
     scrobblePlayback.updateAccount(scrobblingEnabled ? did : null);
     const changed = !loadedSong.current || queueKey(loadedSong.current) !== queueKey(song) ||
       (latestStatus.current !== null && latestStatus.current.currentIndex !== next.currentIndex) ||
@@ -391,7 +424,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       }
       // AVQueuePlayer and ExoPlayer transition natively, even if React is asleep.
       if (loadedSong.current) scrobblePlayback.finish(loadedSong.current, (track, timestamp) => {
-        void enqueueScrobble(track, timestamp, connection ?? undefined).catch(() => {});
+        return enqueueScrobble(enrichedTrack(track), timestamp, connection ?? undefined);
       });
       loadedSong.current = song;
       scrobblePlayback.reset();
@@ -418,7 +451,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         listeningStarted.current = new Date(start).toISOString();
         listeningSong.current = song.id;
       }
-      setListeningStatus(song, listeningStarted.current, connection ?? undefined);
+      setListeningStatus(enrichedTrack(song), listeningStarted.current, connection ?? undefined);
     } else if (listeningSong.current && (next.error || next.didJustFinish ||
         (!next.playing && !next.isBuffering && !seeking.current && !restoring.current))) {
       listeningSong.current = null;
@@ -429,12 +462,12 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       scrobblePlayback.discontinuity();
     } else if (next.didJustFinish) {
       scrobblePlayback.finish(song, (track, timestamp) => {
-        void enqueueScrobble(track, timestamp, connection ?? undefined).catch(() => {});
+        return enqueueScrobble(enrichedTrack(track), timestamp, connection ?? undefined);
       });
       scrobblePlayback.discontinuity();
     } else {
       scrobblePlayback.update(next, song, (song, timestamp) => {
-        void enqueueScrobble(song, timestamp, connection ?? undefined).catch(() => {});
+        return enqueueScrobble(enrichedTrack(song), timestamp, connection ?? undefined);
       });
     }
     if (next.error || (next.didJustFinish && playbackStarted.current) || (desiredPlaying.current !== null && next.playing === desiredPlaying.current)) showPlaying(null);
@@ -791,7 +824,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     setStatus(null);
     setFailed(false);
     setListeningAlong(friend);
-    setListenAlongError(null);
+    setListenAlongError(_(msg`Connecting…`));
+    setListenAlongRetryable(false);
     setFollowTrack(null);
     setRepeat('off');
     setAutoplay(false);
@@ -836,8 +870,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     for (const entry of entries) {
       if (submitted.current.has(entry.id)) continue;
       submitted.current.add(entry.id);
-      void enqueueScrobble(entry.track, entry.time, connection ?? undefined, entry.id)
-        .then(queued => queued ? bridge.acknowledge(owner, entry.id) : undefined)
+      const queued = enqueueScrobble(entry.track, entry.time, connection ?? undefined, entry.id);
+      void (queued ? bridge.acknowledge(owner, entry.id) : Promise.resolve())
         .catch(() => {})
         .finally(() => submitted.current.delete(entry.id));
     }
@@ -863,7 +897,10 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       session.playID = next.playID;
       session.confirmed = false;
       setFollowTrack(null);
-      if (next.status) { session.friend = { ...session.friend, status: next.status }; setListeningAlong(session.friend); }
+    }
+    if (next.status && JSON.stringify(next.status) !== JSON.stringify(session.friend.status)) {
+      session.friend = { ...session.friend, status: next.status };
+      setListeningAlong(session.friend);
     }
     if (next.track && playing && (!session.confirmed || session.trackID !== next.track.id)) {
       const song = next.track;
@@ -882,8 +919,8 @@ export function PlayerProvider({ children }: PropsWithChildren) {
           Math.abs(start - Date.parse(session.publishedStart)) > 3000) {
         session.published = next.playID;
         session.publishedStart = new Date(start).toISOString();
-        setListeningStatus(next.track, session.publishedStart, connection ?? undefined);
       }
+      setListeningStatus(next.track, session.publishedStart, connection ?? undefined, session.friend.did);
     } else if (session.published !== undefined) {
       session.published = undefined;
       session.publishedStart = undefined;
@@ -891,11 +928,14 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     }
     showPlaying(playing);
     timeline.update({ position: next.position, duration: next.duration });
+    setListenAlongRetryable(next.phase === 'unavailable' || next.phase === 'interrupted');
     setListenAlongError(next.phase === 'unavailable' ? _(msg`Could not play this song. Waiting for the next track.`)
       : next.phase === 'waiting' ? _(msg`Waiting for your friend to play another song.`)
       : next.phase === 'interrupted' ? _(msg`Playback interrupted.`)
       : next.phase === 'retrying' ? _(msg`Retrying…`)
-      : next.phase === 'switching' ? _(msg`Trying another source…`) : null);
+      : next.phase === 'switching' ? _(msg`Trying another source…`)
+      : next.phase === 'resolving' ? _(msg`Finding your friend’s track…`)
+      : next.phase === 'starting' ? _(msg`Synchronizing playback…`) : null);
   });
   const finishFollow = useEffectEvent(stopListeningAlong);
   useEffect(() => {
@@ -1154,6 +1194,7 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     // All already-loaded items advance natively. Fetch or wrap only if a library
     // page was not loaded before reaching the native boundary.
     if (active.current && active.current.currentIndex >= active.current.trackCount - 1 && canLoadMore) skipNext();
+    else if (active.current?.currentStatus.didJustFinish) void appleMusic.endPlaybackTransition().catch(() => {});
   });
   useEffect(() => {
     if (status?.didJustFinish && playbackStarted.current && restorePosition.current === null && !restoring.current) onFinish();
@@ -1184,10 +1225,11 @@ export function PlayerProvider({ children }: PropsWithChildren) {
       <PlayerContext.Provider value={connection && audio ? {
         listeningAlong,
         listenAlongError,
+        listenAlongRetryable,
         listenAlong,
         stopListeningAlong,
         retryListeningAlong,
-        song: listeningAlong ? (followTrack ? { ...followTrack, isPlaying: !!optimisticPlaying } : null) : currentSong ? { ...currentSong, isPlaying: optimisticPlaying ?? !!status?.playing } : null,
+        song: displaySong ? { ...displaySong, isPlaying: listeningAlong ? !!optimisticPlaying : optimisticPlaying ?? !!status?.playing } : null,
         available: true,
         busy,
         failed: failed || !!status?.error,

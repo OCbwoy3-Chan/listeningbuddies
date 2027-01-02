@@ -41,6 +41,7 @@ type AppleMusicNativeModule = {
   seek(seconds: number): Promise<void>;
   setFavorite(enabled: boolean, active: boolean): Promise<void>;
   setTransport(enabled: boolean): Promise<void>;
+  endPlaybackTransition?(): Promise<void>;
   addListener(event: 'onMusicEvent', listener: (event: AppleMusicEvent) => void): { remove(): void };
 };
 
@@ -92,6 +93,9 @@ export const appleMusic = {
   async seek(seconds: number) { return native().seek(seconds); },
   async setFavorite(enabled: boolean, active: boolean) {
     await nativeModule?.setFavorite(enabled, active);
+  },
+  async endPlaybackTransition() {
+    await nativeModule?.endPlaybackTransition?.();
   },
   async setTransport(enabled: boolean) {
     await nativeModule?.setTransport(enabled);

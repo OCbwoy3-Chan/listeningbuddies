@@ -235,7 +235,7 @@ export function MusicSourceSettings() {
         <Section title={_(msg`Metadata Priority`)} footer={<Text>{_(msg`Track tags take precedence. Drag sources into the order you prefer for filling in missing metadata.`)}</Text>}>
           <List.ForEach data={enrichment} keyExtractor={item => item} recycling={false}
             onMove={(indices, destination) => saveOrder(enrichment, indices, destination, setEnrichment)}>
-            {({ item }) => <Text>{item === 'apple' ? 'Apple Music' : 'MusicBrainz'}</Text>}
+            {({ item }) => <Text>{({ apple: 'Apple Music', musicbrainz: 'MusicBrainz', coverartarchive: 'Cover Art Archive', itunes: 'iTunes' })[item]}</Text>}
           </List.ForEach>
           <Button label={editing ? _(msg`Done`) : _(msg`Edit Priority`)} onPress={() => setEditing(value => !value)} />
         </Section>

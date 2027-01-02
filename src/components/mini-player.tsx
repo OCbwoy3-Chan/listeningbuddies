@@ -1,3 +1,5 @@
+import { SongTitle } from '@/components/song-title';
+import { TealArtwork } from '@/teal/artwork';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useState } from 'react';
@@ -5,7 +7,8 @@ import { ChoiceSheet } from './choice-sheet';
 import { useTrackActions } from './track-actions';
 import { pinHref } from './library/pin-actions';
 import { songPin } from '@/music/library-pins';
-import { Link, router } from 'expo-router';
+import { Image } from 'expo-image';
+import { Link, router, useRootNavigationState } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -19,9 +22,10 @@ import { TrackSwipeArea } from './track-swipe-area';
 import { MediaMenuPreview } from './library/media-menu-preview';
 
 export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
+  useRootNavigationState();
   const t = useTheme();
   const { _ } = useLingui();
-  const { song, busy, available, canSkipNext, canSkipPreviousTrack, toggle, skipNext, skipPreviousTrack, listeningAlong, listenAlongError, retryListeningAlong, stopListeningAlong } = usePlayer();
+  const { song, busy, available, canSkipNext, canSkipPreviousTrack, toggle, skipNext, skipPreviousTrack, listeningAlong, listenAlongError, listenAlongRetryable, retryListeningAlong, stopListeningAlong } = usePlayer();
   const [menuOpen, setMenuOpen] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const actions = useTrackActions(song);
@@ -29,6 +33,7 @@ export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
   const playDisabled = !available || !song;
   const friendName = listeningAlong?.displayName || listeningAlong?.handle;
   const waiting = !!listeningAlong && (!song || !!listenAlongError);
+  const friendItem = listeningAlong?.status.item;
   const followLabel = friendName ? _(msg`Listening with ${friendName}`) : undefined;
   const nextDisabled = disabled || !canSkipNext;
 
@@ -49,13 +54,12 @@ export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
           onLongPress={Platform.OS !== 'ios' && song ? () => setMenuOpen(true) : undefined}
           style={styles.trackTrigger}>
           <View style={a.flex_shrink_0}>
-            <SongArtwork song={song ?? undefined} coverArt={song?.coverArt} size={tokens.space._4xl} radius={tokens.space.xs} />
+            {!song && friendItem ? <TealArtwork track={friendItem.trackName} artist={friendItem.artists[0]?.artistName} release={friendItem.releaseName} releaseMbId={friendItem.releaseMbId} size={tokens.space._4xl} radius={tokens.space.xs} /> : <SongArtwork song={song ?? undefined} coverArt={song?.coverArt} size={tokens.space._4xl} radius={tokens.space.xs} />}
+            {!!listeningAlong?.avatar && <Image source={{ uri: listeningAlong.avatar }} style={[a.rounded_full, { position: 'absolute', width: 20, height: 20, right: -3, bottom: -3 }]} accessibilityElementsHidden />}
           </View>
           <TrackSwipeArea style={styles.trackArea} clip>
             <View style={[a.flex_1, a.justify_center]}>
-              <AppText numberOfLines={1} variant="subheadline" style={a.font_semibold}>
-                {waiting ? followLabel : song?.title || _(playerMessages.notPlaying)}
-              </AppText>
+              <SongTitle numberOfLines={1} variant="subheadline" style={a.font_semibold} song={waiting ? undefined : song} fallback={waiting ? friendItem?.trackName || followLabel : _(playerMessages.notPlaying)} />
               {waiting
                 ? <AppText numberOfLines={1} variant="caption" tone="secondary">{listenAlongError || _(msg`Waiting for music`)}</AppText>
                 : (followLabel || song?.artist) && <AppText numberOfLines={1} variant="caption" tone="secondary">{followLabel || song?.artist}</AppText>}
@@ -97,7 +101,7 @@ export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
         </Link> : trackTrigger}
       </View>
       {listeningAlong ? <>
-        {!!listenAlongError && <Pressable accessibilityRole="button" accessibilityLabel={_(msg`Retry`)} onPress={retryListeningAlong}
+        {listenAlongRetryable && <Pressable accessibilityRole="button" accessibilityLabel={_(msg`Retry`)} onPress={retryListeningAlong}
           style={({ pressed }) => [styles.control, { opacity: pressed ? 0.4 : 1 }]}>
           <SymbolView name={{ ios: 'arrow.clockwise' }} size={22} tintColor={t.palette.accent} />
         </Pressable>}
@@ -138,7 +142,7 @@ export default function MiniPlayer({ compact = false }: { compact?: boolean }) {
       {song && <Pressable accessibilityRole="button" onPress={() => { setMenuOpen(false); router.push(pinHref(songPin(song))); }} style={[styles.song, { padding: 8, marginBottom: 8 }]}>
         <SongArtwork song={song} coverArt={song.coverArt} size={80} />
         <View style={a.flex_1}>
-          <AppText variant="headline">{song.title}</AppText>
+          <SongTitle variant="headline" song={song} />
           <AppText tone="secondary">{song.artist}</AppText>
           {!!song.album && <AppText tone="secondary">{song.album}</AppText>}
         </View>

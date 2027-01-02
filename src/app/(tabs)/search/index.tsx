@@ -35,9 +35,10 @@ function results(data: SearchResults): Result[] {
 const GenreTile = memo(function GenreTile({ genre, index, width }: { genre: string; index: number; width: number }) {
   const { connection } = useConnection();
   const album = useQuery({ queryKey: ['navidrome', connection?.salt, 'genre-cover', genre], queryFn: ({ signal }) => getAlbums(connection!, 'byGenre', 0, signal, genre, 1), enabled: !!connection, staleTime: 300_000 });
+  const cover = album.data?.[0];
   return <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/search/browse', params: { kind: 'album', genre } } as Href)}
     style={({ pressed }) => [styles.genre, { width, backgroundColor: colors[index % colors.length], opacity: pressed ? 0.75 : 1 }]}>
-    <View style={styles.genreArtwork}><SongArtwork coverArt={album.data?.[0]?.coverArt} size={width * 0.59} radius={8} /></View>
+    <View style={styles.genreArtwork}><SongArtwork song={cover ? { id: cover.id, title: '', album: cover.name, artist: cover.artist, coverArt: cover.coverArt, releaseGroupMbId: cover.releaseGroupMbId } : undefined} coverArt={cover?.coverArt} size={width * 0.59} radius={8} /></View>
     <AppText variant="headline" numberOfLines={2} style={styles.genreLabel}>{genre}</AppText>
   </Pressable>;
 });

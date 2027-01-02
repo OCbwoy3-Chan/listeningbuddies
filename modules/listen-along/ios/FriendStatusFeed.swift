@@ -77,8 +77,9 @@ import Foundation
     let duration = (item["duration"] as? Double).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
     parsed["duration"] = duration
     let key = [time, normalized(title), artists.compactMap { string($0["artistName"]).map(normalized) }.joined(separator: ",")].joined(separator: "|")
-    return EnginePlay(key: key, startedAt: start, duration: duration,
-                      metadata: ["time": time, "expiry": formatter.string(from: expiry), "item": parsed])
+    var metadata: [String: Any] = ["time": time, "expiry": formatter.string(from: expiry), "item": parsed]
+    metadata["listeningAlongWith"] = string(raw["listeningAlongWith"])
+    return EnginePlay(key: key, startedAt: start, duration: duration, metadata: metadata)
   }
 
   private func send(_ explicit: Bool) {

@@ -50,7 +50,7 @@ export function CollectionTile({ item, width }: { item: RecentCollection; width:
     style={({ pressed }) => [a.gap_2, { width, opacity: pressed ? 0.72 : 1 }]}>
     {item.kind === 'favorites' ? <PinnedArtwork item={{ kind: 'favorites', id: item.id, name: item.name }} size={width} />
       : item.kind === 'mix' && item.id in mixNames ? <MixArtwork id={item.id as MixId} width={width} square title={item.name} />
-        : <SongArtwork coverArt={item.coverArt} size={width} radius={tokens.space.sm} />}
+        : <SongArtwork song={item.kind === 'song' || item.kind === 'album' ? { id: item.id, title: item.kind === 'song' ? item.name : '', album: item.kind === 'album' ? item.name : undefined, artist: item.artist, coverArt: item.coverArt } : undefined} coverArt={item.coverArt} size={width} radius={tokens.space.sm} />}
     <AppText variant="caption" style={[a.font_semibold, a.mt_xs]} numberOfLines={1}>{item.name}</AppText>
     {!!item.artist && <AppText tone="secondary" variant="caption" numberOfLines={1}>{item.artist}</AppText>}
   </Pressable>;
@@ -80,7 +80,7 @@ export function MixArtwork({ id, title, width, square, subtitle }: { id: MixId; 
 export function FeaturedCollection({ item, width, label }: { item: RecentCollection; width: number; label: string }) {
   const { palette } = useTheme();
   return <Pressable accessibilityRole="button" onPress={() => openHomeCollection(item)} style={[a.rounded_xl, a.overflow_hidden, { width, aspectRatio: 0.83, backgroundColor: palette.surface }]}>
-    <SongArtwork coverArt={item.coverArt} size={width} radius={0} />
+    <SongArtwork song={item.kind === 'song' || item.kind === 'album' ? { id: item.id, title: item.kind === 'song' ? item.name : '', album: item.kind === 'album' ? item.name : undefined, artist: item.artist, coverArt: item.coverArt } : undefined} coverArt={item.coverArt} size={width} radius={0} />
     <LinearGradient colors={['transparent', palette.playerBackground]} style={[StyleSheet.absoluteFill, a.justify_end, a.p_lg]}>
       <AppText variant="caption" style={{ color: palette.playerSecondary }}>{label}</AppText>
       <AppText variant="headline" numberOfLines={2} style={{ color: palette.playerForeground }}>{item.name}</AppText>

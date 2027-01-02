@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -7,60 +7,39 @@ import { StyleSheet, View } from 'react-native';
 
 import { atoms as a, useTheme } from '@/alf';
 import { useConnection } from '@/music/connection-provider';
-import { appleArtworkRef, isAppleArtworkRef, resolveAppleArtwork } from '@/music/apple-artwork';
-import { resolveRecording } from '@/music/recordings';
+import { isAppleArtworkRef, resolveAppleArtwork } from '@/music/apple-artwork';
+import { useEnrichedSong } from '@/music/use-enriched-song';
 import type { NavidromeSong } from '@/music/navidrome';
 import { getArtworkUrl } from '@/music/navidrome';
-import { releaseGroupForRelease } from '@/music/musicbrainz-identity';
 import { coverUrl } from '@/teal/api';
 
 export function SongArtwork({ song, coverArt, fallbackUri, releaseGroupMbId, size = 48, radius = 8, animated = false, onLocalArtworkError, onArtworkChange }: { song?: NavidromeSong; coverArt?: string; fallbackUri?: string; releaseGroupMbId?: string; size?: number; radius?: number; animated?: boolean; onLocalArtworkError?: () => void; onArtworkChange?: (uri?: string) => void }) {
   const t = useTheme();
   const reduceMotion = useReducedMotion();
-  const [failedArtwork, setFailedArtwork] = useState<string>();
-  const [failedFallback, setFailedFallback] = useState<string>();
-  const [failedGroup, setFailedGroup] = useState<string>();
+  const [failed, setFailed] = useState<string[]>([]);
   const { connection } = useConnection();
+  const enriched = useEnrichedSong(song);
   const requestedSize = size > 200 ? 800 : size > 100 ? 400 : 200;
   const source = coverArt ?? song?.coverArt;
-  const directArtwork = source ? getArtworkUrl(connection, source, requestedSize) : undefined;
-  const artworkRef = isAppleArtworkRef(source) ? source : (!directArtwork || directArtwork === failedArtwork) && song
-    ? appleArtworkRef(song.artist, song.album) : undefined;
-  const appleArtwork = useQuery({
-    queryKey: ['apple-artwork', artworkRef, requestedSize],
-    queryFn: ({ signal }) => resolveAppleArtwork(artworkRef!, requestedSize, signal),
-    enabled: !!artworkRef, staleTime: 3600000, retry: false,
-  });
-  const localArtwork = appleArtwork.data ?? directArtwork;
-  const enriched = useQuery({
-    queryKey: ['navidrome', connection?.salt, 'artwork-enrichment', song?.id],
-    queryFn: () => resolveRecording(connection!, { ...song!, coverArt: undefined }, true),
-    enabled: !!connection?.library && !!song && !appleArtwork.isFetching && (!localArtwork || localArtwork === failedArtwork),
+  const group = coverUrl(releaseGroupMbId ?? enriched?.releaseGroupMbId ?? song?.releaseGroupMbId, 'release-group');
+  const candidates = [...new Set([source, enriched?.coverArt, ...(enriched?.artworkAlternatives ?? []), fallbackUri, group].filter((uri): uri is string => !!uri))];
+  const references = candidates.filter(isAppleArtworkRef);
+  const nativeOnly = !!song?.artist && !!(song.title || song.album);
+  const appleArtworks = useQueries({ queries: references.map(ref => ({
+    queryKey: ['apple-artwork', ref, requestedSize, nativeOnly],
+    queryFn: ({ signal }: { signal: AbortSignal }) => resolveAppleArtwork(ref, requestedSize, signal, nativeOnly),
     staleTime: 3600000, retry: false,
+  })) });
+  const available = candidates.flatMap<{ candidate: string; uri?: string }>(candidate => {
+    if (failed.includes(candidate)) return [];
+    const reference = references.indexOf(candidate);
+    const query = reference === -1 ? undefined : appleArtworks[reference];
+    if (query && !query.isError && !query.isSuccess) return [{ candidate, uri: undefined }];
+    const uri = query ? query.data : getArtworkUrl(connection, candidate, requestedSize);
+    return uri ? [{ candidate, uri }] : [];
   });
-  const enrichedRef = enriched.data?.coverArt;
-  const enrichedAppleArtwork = useQuery({
-    queryKey: ['apple-artwork', enrichedRef, requestedSize],
-    queryFn: ({ signal }) => resolveAppleArtwork(enrichedRef!, requestedSize, signal),
-    enabled: isAppleArtworkRef(enrichedRef), staleTime: 3600000, retry: false,
-  });
-  const enrichedArtwork = enrichedAppleArtwork.data ?? (enrichedRef ? getArtworkUrl(connection, enrichedRef, requestedSize) : undefined);
-  fallbackUri ??= enrichedArtwork;
-  const releaseId = fallbackUri?.match(/^https:\/\/coverartarchive\.org\/release\/([\da-f-]{36})\/front-\d+$/i)?.[1];
-  const group = useQuery({
-    queryKey: ['musicbrainz', 'release-group-for-cover', releaseId],
-    queryFn: ({ signal }) => releaseGroupForRelease(releaseId, signal),
-    enabled: !releaseGroupMbId && !!releaseId && fallbackUri === failedFallback,
-    staleTime: Infinity,
-    gcTime: 24 * 60 * 60_000,
-    retry: false,
-  });
-  const groupArtwork = coverUrl(releaseGroupMbId ?? song?.releaseGroupMbId ?? group.data ?? undefined, 'release-group');
-  const artwork = localArtwork && localArtwork !== failedArtwork
-    ? localArtwork
-    : fallbackUri && fallbackUri !== failedFallback
-      ? fallbackUri
-      : groupArtwork !== failedGroup ? groupArtwork : undefined;
+  const candidate = available[0]?.candidate;
+  const artwork = available[0]?.uri;
 
   useEffect(() => { onArtworkChange?.(artwork); }, [artwork, onArtworkChange]);
 
@@ -70,14 +49,11 @@ export function SongArtwork({ song, coverArt, fallbackUri, releaseGroupMbId, siz
       {artwork && (
         <Image
           source={{ uri: artwork }}
-          cachePolicy={artwork.includes('.mzstatic.com/') ? 'memory' : 'memory-disk'}
+          cachePolicy="memory-disk"
           transition={animated && !reduceMotion ? 220 : 0}
           onError={() => {
-            if (artwork === localArtwork) {
-              setFailedArtwork(artwork);
-              onLocalArtworkError?.();
-            } else if (artwork === fallbackUri) setFailedFallback(artwork);
-            else setFailedGroup(artwork);
+            if (candidate) setFailed(previous => [...previous, candidate]);
+            if (candidate === source) onLocalArtworkError?.();
           }}
           style={StyleSheet.absoluteFill}
           contentFit="cover"

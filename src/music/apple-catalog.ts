@@ -10,7 +10,7 @@ type Resource = {
   type: string;
   attributes?: {
     name?: string; artistName?: string; albumName?: string; artwork?: { url?: string };
-    durationInMillis?: number; isrc?: string; releaseDate?: string; genreNames?: string[];
+    contentRating?: string; durationInMillis?: number; isrc?: string; releaseDate?: string; genreNames?: string[];
     trackNumber?: number; discNumber?: number; trackCount?: number; playParams?: { catalogId?: string };
   };
   relationships?: Record<string, Page>;
@@ -22,7 +22,7 @@ type StoreItem = {
   wrapperType?: string; kind?: string; trackId?: number; trackName?: string;
   artistId?: number; artistName?: string; collectionId?: number; collectionName?: string;
   collectionType?: string; trackCount?: number; trackTimeMillis?: number; releaseDate?: string;
-  primaryGenreName?: string; trackNumber?: number; discNumber?: number; artworkUrl100?: string; artworkUrl60?: string; isrc?: string;
+  primaryGenreName?: string; trackNumber?: number; discNumber?: number; artworkUrl100?: string; artworkUrl60?: string; isrc?: string; trackExplicitness?: string;
 };
 
 export const storeCountry = () => getLocales()[0]?.regionCode ?? 'US';
@@ -39,7 +39,7 @@ async function storeItems(path: 'search' | 'lookup', params: Record<string, stri
   const query = new URLSearchParams({ country: storeCountry(), media: 'music', ...params });
   if (signal?.aborted) throw new Error('Cancelled');
   const url = 'https://itunes.apple.com/' + path + '?' + query;
-  const items = await lookup('itunes:metadata-v3:' + url, async () => {
+  const items = await lookup('itunes:metadata-v4:' + url, async () => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
@@ -48,9 +48,9 @@ async function storeItems(path: 'search' | 'lookup', params: Record<string, stri
       const data: { results: StoreItem[] } = await response.json();
       const items = data.results.map(({ wrapperType, kind, trackId, trackName, artistId, artistName,
         collectionId, collectionName, collectionType, trackCount, trackTimeMillis, releaseDate,
-        primaryGenreName, trackNumber, discNumber, artworkUrl100, artworkUrl60, isrc }) => ({
+        primaryGenreName, trackNumber, discNumber, artworkUrl100, artworkUrl60, isrc, trackExplicitness }) => ({
         wrapperType, kind, trackId, trackName, artistId, artistName, collectionId, collectionName,
-        collectionType, trackCount, trackTimeMillis, releaseDate, primaryGenreName, trackNumber, discNumber, artworkUrl100, artworkUrl60, isrc,
+        collectionType, trackCount, trackTimeMillis, releaseDate, primaryGenreName, trackNumber, discNumber, artworkUrl100, artworkUrl60, isrc, trackExplicitness,
       }));
       return items.length ? items : null;
     } finally { clearTimeout(timeout); }
@@ -77,7 +77,7 @@ function storeSongs(items: StoreItem[]): Song[] {
     return [{
       id, catalogId: String(item.trackId), title: item.trackName, artist: item.artistName, isrc: item.isrc,
       artistId: storeId(item.artistId), album: item.collectionName, albumId: storeId(item.collectionId),
-      coverArt: storeArtwork(item),
+      coverArt: storeArtwork(item), explicit: item.trackExplicitness ? item.trackExplicitness === 'explicit' : undefined,
       duration: item.trackTimeMillis ? item.trackTimeMillis / 1000 : undefined,
       year: storeYear(item), genre: item.primaryGenreName, track: item.trackNumber, discNumber: item.discNumber,
     }];
@@ -102,13 +102,19 @@ function storeArtists(items: StoreItem[]): Artist[] {
   })).values()];
 }
 
-export async function appleSongByCatalogId(library: Library, id: string, signal?: AbortSignal): Promise<Song | undefined> {
+export async function itunesSongs(title: string, artist?: string, catalogId?: string, signal?: AbortSignal) {
+  return storeSongs(await (catalogId && /^\d+$/.test(catalogId)
+    ? storeItems('lookup', { id: catalogId, entity: 'song' }, signal)
+    : storeItems('search', { term: [title, artist].filter(Boolean).join(' '), entity: 'song', limit: '25' }, signal)));
+}
+
+export async function appleSongByCatalogId(library: Library, id: string, signal?: AbortSignal, allowStoreFallback = true): Promise<Song | undefined> {
   if (!/^\d+$/.test(id)) return;
   if (library.appleCatalog) {
     const item = await catalog(library).then(path => page(path + '/songs/' + id + '?include=albums,artists', signal)).then(result => result.data?.[0]).catch(() => undefined);
     if (item) return song(item);
   }
-  return storeSongs(await storeItems('lookup', { id, entity: 'song' }, signal)).find(item => item.catalogId === id);
+  if (allowStoreFallback) return storeSongs(await storeItems('lookup', { id, entity: 'song' }, signal)).find(item => item.catalogId === id);
 }
 
 async function catalog(library: Library) {
@@ -156,7 +162,7 @@ function song(item: Resource): Song {
     id: appleId(item.id), title: a.name ?? '', artist: a.artistName, album: a.albumName,
     artistId: artist && appleId(artist.id), albumId: album && appleId(album.id),
     catalogId, libraryId: saved ? item.id.replace(/^local:/, '') : undefined, isrc: a.isrc,
-    coverArt, duration: a.durationInMillis ? a.durationInMillis / 1000 : undefined,
+    coverArt, explicit: a.contentRating ? a.contentRating === 'explicit' : undefined, duration: a.durationInMillis ? a.durationInMillis / 1000 : undefined,
     year: Number(a.releaseDate?.slice(0, 4)) || undefined, genre: a.genreNames?.[0], discNumber: a.discNumber, track: a.trackNumber,
   };
 }

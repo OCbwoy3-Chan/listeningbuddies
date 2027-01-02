@@ -30,6 +30,8 @@ export type NavidromeSong = {
   genre?: string;
   playCount?: number;
   coverArt?: string;
+  artworkAlternatives?: string[];
+  explicit?: boolean;
   duration?: number;
   musicBrainzId?: string;
   recordingMbId?: string;

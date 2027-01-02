@@ -48,6 +48,7 @@ export async function openScrobbleQueue(did: string) {
     pending = [];
   }
   let active: AbortController | null = null;
+  let lastError: string | null = null;
   let generation = 0;
   const openedAt = Date.now();
 
@@ -65,6 +66,7 @@ export async function openScrobbleQueue(did: string) {
     if (active || !enabled() || session.did !== did || !pending.length) return;
     const controller = new AbortController();
     active = controller;
+    lastError = null;
     const run = generation;
     const valid = () => !controller.signal.aborted && generation === run && enabled();
     try {
@@ -86,7 +88,7 @@ export async function openScrobbleQueue(did: string) {
           play = { key: play.key, record: { ...item, $type: collection } };
           save(pending.map(item => item.key === play.key ? play : item));
         }
-        const timeout = setTimeout(() => controller.abort(), 20_000);
+        const timeout = setTimeout(() => { lastError = 'Request timed out'; controller.abort(); }, 20_000);
         try {
           const response = await session.fetchHandler('/xrpc/com.atproto.repo.createRecord', {
             method: 'POST',
@@ -98,6 +100,7 @@ export async function openScrobbleQueue(did: string) {
           if (!response.ok) {
             // A lost response can leave the record already present on the server.
             if (response.status !== 400 && response.status !== 409) {
+              lastError = `HTTP ${response.status}`;
               console.warn('teal.fm scrobble upload failed', response.status);
               return;
             }
@@ -105,6 +108,7 @@ export async function openScrobbleQueue(did: string) {
             const existing = await session.fetchHandler(`/xrpc/com.atproto.repo.getRecord?${params}`, { signal: controller.signal });
             if (!valid()) return;
             if (!existing.ok) {
+              lastError = `HTTP ${response.status}`;
               console.warn('teal.fm rejected a scrobble; it remains queued', response.status);
               continue;
             }
@@ -121,6 +125,7 @@ export async function openScrobbleQueue(did: string) {
         }
       }
     } catch {
+      if (generation === run) lastError = 'Network error';
       if (!controller.signal.aborted) console.warn('teal.fm could not sync queued scrobbles; retry scheduled');
       // The persisted record is retried when the account comes online again.
     } finally {
@@ -139,11 +144,14 @@ export async function openScrobbleQueue(did: string) {
       return true;
     },
     flush,
+    get pendingCount() { return pending.length; },
+    get lastError() { return lastError; },
     stop,
     clear() {
       stop();
       storage.remove(storageKey);
       pending = [];
+      lastError = null;
     },
   };
 }

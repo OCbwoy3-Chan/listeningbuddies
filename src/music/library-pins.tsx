@@ -7,11 +7,11 @@ import type { NavidromeSong } from './navidrome';
 
 export type PinKind = 'song' | 'album' | 'artist' | 'playlist' | 'favorites';
 export type TapAction = 'open' | 'play' | 'shuffle';
-export type PinItem = { kind: PinKind; id: string; name: string; coverArt?: string; subtitle?: string; albumId?: string; album?: string };
+export type PinItem = { kind: PinKind; id: string; name: string; coverArt?: string; subtitle?: string; albumId?: string; album?: string; explicit?: boolean; catalogId?: string; duration?: number };
 export type LibraryPin = PinItem & { tapAction: TapAction };
 export const favoritesItem: PinItem = { kind: 'favorites', id: 'favorites', name: 'Favorite Songs' };
 export const pinKey = (item: PinItem) => JSON.stringify([item.kind, item.id]);
-export const songPin = (song: NavidromeSong): PinItem => ({ kind: 'song', id: song.id, name: song.title, subtitle: song.artist, coverArt: song.coverArt, albumId: song.albumId, album: song.album });
+export const songPin = (song: NavidromeSong): PinItem => ({ kind: 'song', id: song.id, name: song.title, subtitle: song.artist, coverArt: song.coverArt, albumId: song.albumId, album: song.album, explicit: song.explicit, catalogId: song.catalogId, duration: song.duration });
 export const defaultTap = (item: PinItem): TapAction => item.kind === 'song' ? 'play' : 'open';
 const kinds = ['song', 'album', 'artist', 'playlist', 'favorites'];
 function decode(raw: string | null | undefined): LibraryPin[] {
@@ -24,7 +24,9 @@ function decode(raw: string | null | undefined): LibraryPin[] {
   for (const record of records) {
     if (!record || !kinds.includes(record.kind) || typeof record.id !== 'string' || !record.id || typeof record.name !== 'string' || !record.name) continue;
     const item: PinItem = { kind: record.kind, id: record.kind === 'favorites' ? favoritesItem.id : record.id, name: record.kind === 'favorites' ? favoritesItem.name : record.name };
-    for (const field of ['subtitle', 'albumId', 'album'] as const) if (typeof record[field] === 'string') item[field] = record[field];
+    for (const field of ['subtitle', 'albumId', 'album', 'catalogId'] as const) if (typeof record[field] === 'string') item[field] = record[field];
+    if (typeof record.explicit === 'boolean') item.explicit = record.explicit;
+    if (typeof record.duration === 'number' && Number.isFinite(record.duration)) item.duration = record.duration;
     if (typeof record.coverArt === 'string' && !/^https?:|^file:|[?&#]/i.test(record.coverArt)) item.coverArt = record.coverArt;
     const tapAction = legacy ? 'open' : record.tapAction === 'play' || (record.tapAction === 'shuffle' && item.kind !== 'song') || record.tapAction === 'open' ? record.tapAction : defaultTap(item);
     if (!pins.some(pin => pinKey(pin) === pinKey(item))) pins.push({ ...item, tapAction });

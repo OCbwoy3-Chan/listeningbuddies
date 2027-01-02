@@ -30,3 +30,26 @@ index 6d26c72148005a36361168310dca6ebdeead8d85..320cbfd941091bea877b1c1db0385b48
    @objc private func handleAudioSessionInterruption(_ notification: Notification) {
      guard let userInfo = notification.userInfo,
        let interruptionTypeRaw = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt,
+diff --git a/ios/AudioPlayer.swift b/ios/AudioPlayer.swift
+--- a/ios/AudioPlayer.swift
++++ b/ios/AudioPlayer.swift
+@@ -491,4 +491,7 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
+       if !self.isLooping {
++        #if os(iOS)
++        NotificationCenter.default.post(name: Notification.Name("ListeningBuddies.PlaybackTransition"), object: nil)
++        #endif
+         let currentTime = finishedItem.duration.seconds
+         self.updateStatus(with: [
+           "playing": false,
+@@ -515,3 +518,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable, LockScreenPlayable {
++      #if os(iOS)
++      let duration = self.ref.currentItem?.duration.seconds ?? 0
++      if !self.isLooping, self.ref.rate > 0, duration.isFinite,
++        duration > 0, time.seconds >= duration - 2 {
++        NotificationCenter.default.post(name: Notification.Name("ListeningBuddies.PlaybackTransition"), object: nil)
++      }
++      #endif
++
+       self.updateStatus(with: [
+         "currentTime": time.seconds
+       ])

@@ -1,3 +1,4 @@
+import { SongArtist, SongTitle } from '@/components/song-title';
 import { TabScroll } from '@/components/tab-scroll';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -105,8 +106,8 @@ export default function LibrarySongs() {
             {zoom(<SongArtwork song={item} coverArt={item.coverArt} size={48} radius={tokens.borderRadius.xs} />)}
             <View style={[a.flex_1, a.flex_row, a.items_center, a.gap_sm, styles.details]}>
               <View style={a.flex_1}>
-                <AppText numberOfLines={1} variant="headline" tone={selected ? 'accent' : 'primary'}>{item.title}</AppText>
-                <AppText numberOfLines={1} variant="subheadline" tone="secondary">{item.artist}</AppText>
+                <SongTitle numberOfLines={1} variant="headline" tone={selected ? 'accent' : 'primary'} song={item} />
+                <SongArtist numberOfLines={1} variant="subheadline" tone="secondary" song={item} />
               </View>
               {pending && !selected ? <ActivityIndicator color={t.palette.accent} /> : playing && (
                 <SymbolView name={{ ios: 'waveform', android: 'equalizer', web: 'equalizer' }} size={18} tintColor={t.palette.accent} />

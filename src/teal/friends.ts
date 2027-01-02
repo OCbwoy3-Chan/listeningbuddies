@@ -1,6 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+
 import type { PlayItem } from './scrobble-metadata';
 
-export type ListeningStatus = { time: string; expiry: string; item: PlayItem };
+export type ListeningStatus = { time: string; expiry: string; item: PlayItem; listeningAlongWith?: string };
 export type FriendProfile = { did: string; handle: string; displayName?: string; avatar?: string };
 export type ListeningFriend = FriendProfile & { status: ListeningStatus };
 
@@ -65,7 +68,9 @@ export function parseListeningStatus(value: unknown, now = Date.now()): Listenin
     duration: typeof raw.duration === 'number' && Number.isFinite(raw.duration) && raw.duration > 0 ? raw.duration : undefined,
     playedTime: time, submissionClientAgent: str(raw.submissionClientAgent) ?? '',
   };
-  return { time, expiry: new Date(expiry).toISOString(), item };
+  const reference = str(record?.listeningAlongWith);
+  const listeningAlongWith = reference && /^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/.test(reference) ? reference : undefined;
+  return { time, expiry: new Date(expiry).toISOString(), item, listeningAlongWith };
 }
 
 async function getRecord(did: string, collection: string, signal?: AbortSignal): Promise<{ status: ListeningStatus | null; cid?: string }> {
@@ -91,6 +96,27 @@ async function getRecord(did: string, collection: string, signal?: AbortSignal):
 function newest(statuses: (ListeningStatus | null | undefined)[], now: number) {
   return statuses.filter((status): status is ListeningStatus => !!status && Date.parse(status.expiry) > now)
     .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))[0] ?? null;
+}
+
+export function useCurrentListeningStatus(did?: string) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!did) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [did]);
+  const query = useQuery({
+    queryKey: ['teal', 'public-status', did],
+    queryFn: async ({ signal }) => {
+      const results = await Promise.allSettled(collections.map(collection => getRecord(did!, collection, signal)));
+      if (results.every(result => result.status === 'rejected')) throw new Error('Could not load listening status');
+      return newest(results.flatMap(result => result.status === 'fulfilled' ? [result.value.status] : []), Date.now());
+    },
+    enabled: !!did,
+    staleTime: 15_000,
+    refetchInterval: 15_000,
+  });
+  return { ...query, data: query.data && Date.parse(query.data.expiry) > Math.max(now, query.dataUpdatedAt) ? query.data : null };
 }
 
 // Keep each collection separately so a failed lookup cannot erase the other

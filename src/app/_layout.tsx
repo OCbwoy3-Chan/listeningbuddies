@@ -13,11 +13,13 @@ import { ConnectionProvider } from '@/music/connection-provider';
 import { DownloadsProvider } from '@/music/downloads-provider';
 import { LibraryPinsProvider } from '@/music/library-pins';
 import { PlayerProvider } from '@/music/player-provider';
+import { useRegisterNavigation } from '@/navigation/routes';
 import { QueryProvider } from '@/query/provider';
 
 export const unstable_settings = { anchor: '(tabs)' };
 
 export default function RootLayout() {
+  useRegisterNavigation();
   useSystemLanguage();
   const theme = useTheme();
   const reducedMotion = useReducedMotion();

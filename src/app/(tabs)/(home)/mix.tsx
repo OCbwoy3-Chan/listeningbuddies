@@ -1,3 +1,4 @@
+import { SongArtist, SongTitle } from '@/components/song-title';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { TabScroll } from '@/components/tab-scroll';
@@ -22,8 +23,8 @@ export default function MixScreen() {
     <View style={[a.items_center, a.gap_md]}><MixArtwork id={key} title={title} width={Math.min(width - 40, 300)} square /></View>
     <AppButton label="Play" disabled={!player.available || player.busy || !songs.length} onPress={() => play()} />
     {songs.map(song => <Pressable key={song.id} onPress={() => play(song.id)} disabled={!player.available || player.busy} accessibilityRole="button" style={[a.flex_row, a.items_center, a.gap_md]}>
-      <SongArtwork coverArt={song.coverArt} size={48} />
-      <View style={a.flex_1}><AppText variant="headline" numberOfLines={1}>{song.title}</AppText><AppText variant="caption" tone="secondary" numberOfLines={1}>{song.artist}</AppText></View>
+      <SongArtwork song={song} coverArt={song.coverArt} size={48} />
+      <View style={a.flex_1}><SongTitle variant="headline" numberOfLines={1} song={song} /><SongArtist variant="caption" tone="secondary" numberOfLines={1} song={song} /></View>
     </Pressable>)}
     {!songs.length && <AppText tone="secondary">No matching music is available yet.</AppText>}
   </ScrollView></TabScroll>;

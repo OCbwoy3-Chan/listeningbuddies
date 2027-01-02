@@ -1,3 +1,4 @@
+import { SongTitle } from '@/components/song-title';
 import { TabScroll } from '@/components/tab-scroll';
 import { Host, Picker } from '@expo/ui';
 import { msg } from '@lingui/core/macro';
@@ -22,8 +23,8 @@ import { AppButton, AppText } from '@/components/ui';
 import { GlassIconButton } from '@/components/ui/glass-icon-button';
 import { pageMessages } from '@/i18n/messages';
 import { useConnection } from '@/music/connection-provider';
-import { usePlayer } from '@/music/player-provider';
-import { accountHref, artistHref, profileHref } from '@/navigation/routes';
+import { usePlaybackTimeline, usePlayer } from '@/music/player-provider';
+import { accountHref, artistHref, detailHref, profileHref } from '@/navigation/routes';
 import type { NavidromeAlbum, NavidromeSong } from '@/music/navidrome';
 import { getArtistCredits } from '@/music/artist-credits';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -31,7 +32,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { consolidateReleases, coverUrl, getActorStats, getLeaderboard, getMusicStats, getSongMusicStats, getPlays, getTopListenerArtists, type ChartPeriod, type TealArtist, type TealListener, type TealPlay, type TealRelease, type TealTrack } from './api';
 import { selectSongMetadata, useLocalAlbum, useLocalArtistDetails, useLocalSong } from './local-metadata';
 import { TealArtwork, useTealSongMetadata } from './artwork';
-import { friendStatus, getMutuals, subscribeListeningStatus, type FriendStatusRecords, type ListeningFriend } from './friends';
+import { friendStatus, getMutuals, subscribeListeningStatus, useCurrentListeningStatus, type ListeningStatus, type FriendStatusRecords, type ListeningFriend } from './friends';
 import { needsStatsRefresh, useCachedTealStats, type TealStatsStatus } from './stats-cache';
 
 const periods = [
@@ -46,11 +47,11 @@ const leaderboardPeriods = periods.filter(item => item.value !== 'year');
 const detailPeriods = periods.filter(item => item.value !== 'day');
 
 function songHref(trackName: string, artist?: string, releaseMbId?: string, releaseName?: string, credits?: string[], duration?: number) {
-  return { pathname: '/(tabs)/community/song', params: { trackName, artist: artist ?? '', releaseMbId: releaseMbId ?? '', releaseName: releaseName ?? '', ...(credits?.length ? { credits: JSON.stringify(credits) } : {}), ...(duration ? { duration: String(duration) } : {}) } } as Href;
+  return detailHref('song', { trackName, artist: artist ?? '', releaseMbId: releaseMbId ?? '', releaseName: releaseName ?? '', ...(credits?.length ? { credits: JSON.stringify(credits) } : {}), ...(duration ? { duration: String(duration) } : {}) });
 }
 
 export function releaseHref(release: TealRelease, id?: string): Href {
-  return { pathname: '/(tabs)/community/album', params: { kind: 'album', name: release.releaseName, artist: release.artist ?? '', releaseMbId: release.releaseMbId ?? '', ...(id ? { id } : {}) } } as unknown as Href;
+  return detailHref('collection', { kind: 'album', name: release.releaseName, artist: release.artist ?? '', releaseMbId: release.releaseMbId ?? '', ...(id ? { id } : {}) });
 }
 
 function Artwork({ id, size = 48, person = false, avatar }: { id?: string; size?: number; person?: boolean; avatar?: string }) {
@@ -208,7 +209,7 @@ function TrackCard({ track, index, topArtistNames }: { track: TealTrack; index: 
   return (
     <Pressable accessibilityRole="button" onPress={() => router.push(songHref(track.trackName, track.artist, track.releaseMbId))} style={({ pressed }) => [styles.trackCard, { opacity: pressed ? 0.65 : 1 }]}>
       <TealArtwork coverArt={local.coverArt} releaseMbId={local.releaseMbId || track.releaseMbId} artist={track.artist} track={track.trackName} size={146} />
-      <AppText variant="headline" numberOfLines={1}>{index + 1}. {local.title || track.trackName}</AppText>
+      <SongTitle variant="headline" numberOfLines={1} prefix={`${index + 1}. `} song={local.selected ?? { id: [track.artist, track.trackName, undefined].join('|'), title: track.trackName, artist: track.artist, releaseMbId: local.releaseMbId || track.releaseMbId }} />
       <ArtistCreditText names={local.artistCredits.length ? local.artistCredits.map(artist => artist.name) : [local.artist || track.artist || _(msg`Unknown artist`)]} topArtistNames={topArtistNames} />
       <AppText tone="secondary" variant="caption">{_(msg`${count} plays`)}</AppText>
     </Pressable>
@@ -225,7 +226,7 @@ function TrackRankRow({ track, index }: { track: TealTrack; index: number }) {
       <AppText variant="subheadline" tone="secondary" style={styles.rank}>{index + 1}</AppText>
       <TealArtwork coverArt={local.coverArt} releaseMbId={local.releaseMbId || track.releaseMbId} artist={track.artist} track={track.trackName} size={38} />
       <View style={a.flex_1}>
-        <AppText variant="headline" numberOfLines={1}>{local.title || track.trackName}</AppText>
+        <SongTitle variant="headline" numberOfLines={1} song={local.selected ?? { id: [track.artist, track.trackName, undefined].join('|'), title: track.trackName, artist: track.artist, releaseMbId: local.releaseMbId || track.releaseMbId }} />
         <ArtistCreditText names={local.artistCredits.length ? local.artistCredits.map(artist => artist.name) : [local.artist || track.artist || _(msg`Unknown artist`)]} />
       </View>
       <AppText tone="secondary" variant="subheadline">{_(msg`${count} plays`)}</AppText>
@@ -291,7 +292,7 @@ function PlayRow({ play, topArtistNames, hideListener = false }: { play: TealPla
       <Pressable accessibilityRole="button" onPress={() => router.push(songHref(play.trackName, artist, play.releaseMbId || play.coverMbId, play.releaseName, play.artists, play.duration))} style={({ pressed }) => [styles.songLink, { opacity: pressed ? 0.6 : 1 }]}>
         <TealArtwork coverArt={local.coverArt} releaseMbId={local.releaseMbId || play.releaseMbId || play.coverMbId} artist={play.artists[0]} track={play.trackName} release={play.releaseName} />
         <View style={styles.flex}>
-          <AppText variant="headline" numberOfLines={1}>{local.title || play.trackName}</AppText>
+          <SongTitle variant="headline" numberOfLines={1} song={local.selected ?? { id: [play.artists[0], play.trackName, play.releaseName].join('|'), title: play.trackName, artist: play.artists[0], album: play.releaseName, releaseMbId: local.releaseMbId || play.releaseMbId || play.coverMbId }} />
           <ArtistCreditText names={local.artistCredits.length ? local.artistCredits.map(credit => credit.name) : play.artists} topArtistNames={topArtistNames} />
           {hideListener && !!time && <AppText variant="caption" tone="secondary">{time}</AppText>}
         </View>
@@ -451,7 +452,7 @@ function FriendsContent() {
   const { _ } = useLingui();
   const t = useTheme();
   const { session } = useAccount();
-  const { listeningAlong, listenAlongError, stopListeningAlong, retryListeningAlong, audioUnavailable } = usePlayer();
+  const { listeningAlong, listenAlongError, listenAlongRetryable, stopListeningAlong, retryListeningAlong, audioUnavailable } = usePlayer();
   const { connection } = useConnection();
   const focused = useIsFocused();
   const [active, setActive] = useState(AppState.currentState === 'active');
@@ -516,10 +517,20 @@ function FriendsContent() {
       ListHeaderComponent={<>
         <MusicScreenHeader title={pageMessages.friends} />
         {listeningAlong && name && <View style={[a.mx_lg, a.py_md, a.px_md, a.rounded_lg, a.gap_sm, t.atoms.bg_selected]}>
-          <AppText variant="headline">{_(msg`Listening with ${name}`)}</AppText>
+          <View style={[a.flex_row, a.items_center, a.gap_md]}>
+            <TealArtwork size={64} track={listeningAlong.status.item.trackName} artist={listeningAlong.status.item.artists[0]?.artistName} release={listeningAlong.status.item.releaseName} releaseMbId={listeningAlong.status.item.releaseMbId} />
+            <View style={[a.flex_1, a.gap_xs]}>
+              <SongTitle variant="headline" numberOfLines={1} song={{ id: [listeningAlong.status.item.artists[0]?.artistName, listeningAlong.status.item.trackName, listeningAlong.status.item.releaseName].join('|'), title: listeningAlong.status.item.trackName, artist: listeningAlong.status.item.artists[0]?.artistName, album: listeningAlong.status.item.releaseName, releaseMbId: listeningAlong.status.item.releaseMbId }} />
+              <Pressable accessibilityRole="link" onPress={() => router.push(profileHref(listeningAlong.did))} style={[a.flex_row, a.items_center, a.gap_xs, { minHeight: 44 }]}>
+                <Artwork person size={24} avatar={listeningAlong.avatar} />
+                <AppText numberOfLines={1} style={a.flex_1}>{_(msg`Listening with ${name}`)}</AppText>
+              </Pressable>
+            </View>
+          </View>
+          <ListenAlongProgress />
           {!!listenAlongError && <AppText tone="secondary">{listenAlongError}</AppText>}
           <View style={[a.flex_row, a.flex_wrap, a.gap_sm]}>
-            {!!listenAlongError && <AppButton label={_(msg`Retry`)} onPress={retryListeningAlong} />}
+            {listenAlongRetryable && <AppButton label={_(msg`Retry`)} onPress={retryListeningAlong} />}
             <AppButton label={_(msg`Stop listening along`)} onPress={stopListeningAlong} />
           </View>
         </View>}
@@ -539,11 +550,28 @@ function FriendsContent() {
   );
 }
 
+function ListenAlongProgress() {
+  const { _ } = useLingui();
+  const { palette } = useTheme();
+  const { duration, position } = usePlaybackTimeline();
+  if (!duration) return null;
+  const progress = Math.max(0, Math.min(1, position / duration));
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel={_(msg`Playback position`)}
+    accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
+    style={[a.rounded_full, a.overflow_hidden, { height: tokens.space.xs, backgroundColor: palette.separator }]}>
+    <View style={[a.rounded_full, a.h_full, { width: `${progress * 100}%`, backgroundColor: palette.accent }]} />
+  </View>;
+}
+
 function FriendRow({ friend, now }: { friend: ListeningFriend; now: number }) {
   const { _ } = useLingui();
   const { palette } = useTheme();
   const { listenAlong, listeningAlong, available } = usePlayer();
-  const { item, time } = friend.status;
+  const reference = friend.status.listeningAlongWith !== friend.did ? friend.status.listeningAlongWith : undefined;
+  const linked = useCurrentListeningStatus(reference);
+  const linkedProfile = useActorProfile(reference);
+  const status = linked.data && linked.data.listeningAlongWith !== friend.did && Date.parse(linked.data.expiry) > now ? linked.data : friend.status;
+  const { item, time } = status;
   const artists = item.artists.map(artist => artist.artistName);
   const selected = listeningAlong?.did === friend.did;
   const duration = item.duration;
@@ -561,8 +589,12 @@ function FriendRow({ friend, now }: { friend: ListeningFriend; now: number }) {
       <View style={[a.flex_row, a.items_center, a.gap_md]}>
         <TealArtwork size={64} track={item.trackName} artist={artists[0]} release={item.releaseName} releaseMbId={item.releaseMbId} />
         <View style={[a.flex_1, a.gap_2]}>
-          <AppText variant="headline" numberOfLines={1}>{item.trackName}</AppText>
+          <SongTitle variant="headline" numberOfLines={1} song={{ id: [item.artists[0]?.artistName, item.trackName, item.releaseName].join('|'), title: item.trackName, artist: item.artists[0]?.artistName, album: item.releaseName, releaseMbId: item.releaseMbId }} />
           <ArtistCreditText names={artists.length ? artists : [_(msg`Unknown artist`)]} />
+          {linkedProfile.data && <Pressable accessibilityRole="link" onPress={() => router.push(profileHref(linkedProfile.data!.did))} style={[a.flex_row, a.items_center, a.gap_xs, { minHeight: 44 }]}>
+            <Artwork person size={24} avatar={linkedProfile.data.avatar} />
+            <AppText variant="caption" tone="secondary" numberOfLines={1} style={a.flex_1}>{_(msg`Listening with ${linkedProfile.data.displayName || '@' + linkedProfile.data.handle}`)}</AppText>
+          </Pressable>}
           {progress !== undefined && <View accessible accessibilityRole="progressbar" accessibilityLabel={_(msg`Playback position`)} accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={[a.rounded_full, a.overflow_hidden, { height: tokens.space.xs, backgroundColor: palette.separator }]}>
             <View style={[a.rounded_full, a.h_full, { width: `${progress * 100}%`, backgroundColor: palette.accent }]} />
           </View>}
@@ -594,6 +626,7 @@ function ProfileContent({ did }: { did: string }) {
   const { session, tealAppViewUrl } = useAccount();
   const [period, setPeriod] = useState<ChartPeriod>('week');
   const profile = useActorProfile(did);
+  const currentStatus = useCurrentListeningStatus(did);
   const stats = useCachedTealStats({ queryKey: ['teal', session?.did, tealAppViewUrl, 'actor', did, period], queryFn: ({ signal }) => getActorStats(tealAppViewUrl, did, period, signal), enabled: !!session });
   const recent = useQuery({ queryKey: ['teal', session?.did, tealAppViewUrl, 'profile-plays', did], queryFn: ({ signal }) => getPlays(tealAppViewUrl, { did }, signal), enabled: !!session });
   const topListener = useCachedTealStats({ queryKey: ['teal', session?.did, tealAppViewUrl, 'top-listener-artists', did], queryFn: ({ signal }) => getTopListenerArtists(tealAppViewUrl, did, 1000, signal), enabled: !!session });
@@ -607,6 +640,7 @@ function ProfileContent({ did }: { did: string }) {
         {!!profile.data?.displayName && <AppText tone="secondary">{handle}</AppText>}
         {!!profile.data?.description && <AppText style={styles.description}>{profile.data.description}</AppText>}
       </View>
+      {currentStatus.data && Date.parse(currentStatus.data.expiry) > currentStatus.dataUpdatedAt && <ProfileListeningStatus did={did} status={currentStatus.data} />}
       <Filter period={period} setPeriod={setPeriod} />
       {stats.data && <Stats plays={stats.data.plays} totalPlays={stats.data.totalPlays} />}
       <Heading stats={stats}>{_(msg`Top Songs`)}</Heading>
@@ -621,6 +655,28 @@ function ProfileContent({ did }: { did: string }) {
       {recent.data?.plays.map(play => <PlayRow key={play.uri} play={play} topArtistNames={topArtistNames} hideListener />)}
     </DetailScroll>
   );
+}
+
+function ProfileListeningStatus({ did, status }: { did: string; status: ListeningStatus }) {
+  const { _ } = useLingui();
+  const reference = status.listeningAlongWith !== did ? status.listeningAlongWith : undefined;
+  const linked = useCurrentListeningStatus(reference);
+  const friend = useActorProfile(reference);
+  const item = linked.data && linked.data.listeningAlongWith !== did && Date.parse(linked.data.expiry) > linked.dataUpdatedAt ? linked.data.item : status.item;
+  return <View style={[a.px_lg, a.py_md, a.gap_sm]}>
+    <AppText variant="headline">{_(msg`Listening now`)}</AppText>
+    <View style={[a.flex_row, a.items_center, a.gap_md]}>
+      <TealArtwork size={64} track={item.trackName} artist={item.artists[0]?.artistName} release={item.releaseName} releaseMbId={item.releaseMbId} />
+      <View style={[a.flex_1, a.gap_xs]}>
+        <SongTitle variant="headline" song={{ id: [item.artists[0]?.artistName, item.trackName, item.releaseName].join('|'), title: item.trackName, artist: item.artists[0]?.artistName, album: item.releaseName, releaseMbId: item.releaseMbId }} />
+        <ArtistCreditText names={item.artists.map(artist => artist.artistName)} />
+        {friend.data && <Pressable accessibilityRole="link" onPress={() => router.push(profileHref(friend.data!.did))} style={[a.flex_row, a.items_center, a.gap_xs, { minHeight: 44 }]}>
+          <Artwork person size={24} avatar={friend.data.avatar} />
+          <AppText variant="caption" tone="secondary" numberOfLines={1} style={a.flex_1}>{_(msg`Listening with ${friend.data.displayName || '@' + friend.data.handle}`)}</AppText>
+        </Pressable>}
+      </View>
+    </View>
+  </View>;
 }
 
 function Stats({ plays, totalPlays, listeners, centered = false }: { plays: number; totalPlays: number; listeners?: number; centered?: boolean }) {
@@ -698,7 +754,7 @@ function SongContent({ trackName, artist, releaseMbId, releaseName, artistCredit
       <View style={[a.items_center, a.px_20, a.pt_2xl, a.pb_lg, a.gap_sm]}>
         <TealArtwork onArtworkChange={setArtworkUri} coverArt={metadata.coverArt} releaseMbId={coverMbId} artist={primaryArtist} track={trackName} release={album} size={size} radius={tokens.borderRadius.lg} />
         <View style={[a.w_full, a.items_center]}>
-          <AppText accessibilityRole="header" variant="title" style={a.text_center}>{title}</AppText>
+          <SongTitle accessibilityRole="header" variant="title" style={a.text_center} song={match ?? { id: [primaryArtist, trackName, album].join('|'), title, artist: primaryArtist, album, releaseMbId: coverMbId }} />
           {!!individualArtists.length && <View style={[a.w_full, a.flex_row, a.flex_wrap, a.justify_center, a.gap_md]}>
             {individualArtists.map(credit => <Pressable key={credit.id || credit.name} accessibilityRole="link" onPress={() => router.push(artistHref(credit.name, credit.id))} style={({ pressed }) => [a.justify_center, a.px_xs, a.max_w_full, { minHeight: 44, minWidth: 44, opacity: pressed ? 0.65 : 1 }]}>
               <AppText variant="headline" style={a.text_center}>{credit.name}</AppText>
@@ -767,7 +823,7 @@ export function ArtistCatalogRows({ artist, tracks, releases, localSongs, localA
     {remoteTracks.map((track, index) => <Pressable key={`${track.trackName}:${index}`} accessibilityRole="button" onPress={() => router.push(songHref(track.trackName, track.artist || artist, track.releaseMbId))} style={[styles.catalogRow, { borderBottomColor: palette.separator }]}>
       <TealArtwork artist={track.artist || artist} track={track.trackName} releaseMbId={track.releaseMbId} size={48} />
       <View style={styles.flex}>
-        <AppText variant="headline" numberOfLines={2}>{track.trackName}</AppText>
+        <SongTitle variant="headline" numberOfLines={2} song={{ id: [track.artist || artist, track.trackName, undefined].join('|'), title: track.trackName, artist: track.artist || artist, releaseMbId: track.releaseMbId }} />
         <AppText tone="secondary" variant="subheadline" numberOfLines={1}>{track.artist || artist}</AppText>
       </View>
       <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={palette.textSecondary} size={16} />

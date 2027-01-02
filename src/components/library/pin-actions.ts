@@ -7,11 +7,12 @@ import { defaultTap, pinKey, useLibraryPins, type PinItem, type TapAction } from
 import { favoriteSongsKey, resolvePinSongs } from '@/music/collection-playback';
 import { getFavoriteSongs, type NavidromeAlbum, type NavidromePlaylist, type NavidromeSong } from '@/music/navidrome';
 import type { TrackAction } from '../track-menu';
-import type { Href } from 'expo-router';
+import { useRootNavigationState, type Href } from 'expo-router';
+import { detailHref } from '@/navigation/routes';
 
-export function pinHref(item: PinItem, search = false, highlightSong?: string): Href {
+export function pinHref(item: PinItem, _search = false, highlightSong?: string): Href {
   const album = item.kind === 'song' && item.albumId;
-  return { pathname: search ? '/(tabs)/search/collection' : '/(tabs)/library/collection', params: { kind: album ? 'album' : item.kind, id: album || item.id, name: album ? item.album || item.name : item.name, coverArt: item.coverArt || '', ...(album || highlightSong ? { highlightSong: album ? item.id : highlightSong } : {}) } } as Href;
+  return detailHref('collection', { kind: album ? 'album' : item.kind, id: album || item.id, name: album ? item.album || item.name : item.name, coverArt: item.coverArt || '', ...(album || highlightSong ? { highlightSong: album ? item.id : highlightSong! } : {}) });
 }
 export function openLabel(item: PinItem) { return item.kind === 'song' ? item.albumId ? 'Go to Album' : 'Go to Song' : item.kind === 'album' ? 'Go to Album' : item.kind === 'artist' ? 'Go to Artist' : 'Go to Playlist'; }
 export function pinToggleAction(store: ReturnType<typeof useLibraryPins>, item: PinItem): TrackAction {
@@ -21,6 +22,7 @@ export function pinToggleAction(store: ReturnType<typeof useLibraryPins>, item: 
   return { label: `${pinned ? 'Unpin' : 'Pin'} ${kind}`, icon: pinned ? 'pin.slash' : 'pin', disabled: !store.ready || full, subtitle: full ? 'Unpin an item to free a slot' : undefined, onPress: () => store.toggle(item, !pinned) };
 }
 export function usePinActions(item: PinItem) {
+  useRootNavigationState();
   const store = useLibraryPins();
   const { connection } = useConnection();
   const player = usePlayer();

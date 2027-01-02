@@ -94,6 +94,7 @@ enum DeviceMusicLibrary {
       "durationInMillis": item.playbackDuration * 1000, "trackNumber": item.albumTrackNumber,
       "discNumber": item.discNumber, "genreNames": item.genre.map { [$0] } ?? []
     ]
+    attributes["contentRating"] = item.isExplicitItem ? "explicit" : "clean"
     attributes["artwork"] = ["url": "media-art:" + identifier(item.persistentID)]
     if !item.playbackStoreID.isEmpty && item.playbackStoreID != "0" {
       attributes["playParams"] = ["catalogId": item.playbackStoreID]

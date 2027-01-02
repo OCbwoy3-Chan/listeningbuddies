@@ -1,3 +1,4 @@
+import { SongArtist, SongTitle } from '@/components/song-title';
 import { TabScroll } from '@/components/tab-scroll';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -180,7 +181,7 @@ export default function CollectionScreen() {
 
   const albumRow = (item: NavidromeAlbum) => (
     <PinContextMenu key={item.id} item={{ ...item, kind: "album" }} search={segments.some(segment => segment === "search")} style={[styles.row, { borderBottomColor: theme.palette.separator }]}>{zoom => <>
-      {zoom(<SongArtwork coverArt={item.coverArt} size={64} />)}
+      {zoom(<SongArtwork song={{ id: item.id, title: '', artist: item.artist, album: item.name, coverArt: item.coverArt, releaseGroupMbId: item.releaseGroupMbId }} coverArt={item.coverArt} size={64} />)}
       <View style={styles.flex}><AppText variant="headline" numberOfLines={2}>{item.name}</AppText>
         {!!item.year && <AppText tone="secondary" variant="subheadline">{item.year}</AppText>}</View>
       <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.palette.textSecondary} size={16} />
@@ -195,8 +196,8 @@ export default function CollectionScreen() {
         <PinContextMenu item={songPin(item)} search={segments.some(segment => segment === "search")} disabled={!player.available || (player.busy && !current)} onPress={() => current && !isAlbum ? router.push(pinHref(songPin(item), segments.some(segment => segment === "search"))) : current ? player.toggle() : play(item.id)} style={[a.flex_1, a.flex_row, a.items_center, a.gap_md, styles.songContent]}>{zoom => <>
           {isAlbum ? <AppText tone={current ? 'accent' : 'secondary'} style={styles.trackNumber}>{item.track ?? (topSongsSelected ? undefined : index + 1)}</AppText> : zoom(<SongArtwork song={item} coverArt={item.coverArt} size={48} radius={tokens.borderRadius.xs} />)}
           <View style={styles.flex}>
-            <AppText variant="headline" tone={current ? 'accent' : 'primary'} numberOfLines={1}>{item.title}</AppText>
-            {!!item.artist && <AppText tone="secondary" variant="subheadline" numberOfLines={1}>{item.artist}</AppText>}
+            <SongTitle variant="headline" tone={current ? 'accent' : 'primary'} numberOfLines={1} song={item} />
+            {<SongArtist tone="secondary" variant="subheadline" numberOfLines={1} song={item} />}
           </View>
           {current && player.song?.isPlaying && <SymbolView name={{ ios: 'waveform', android: 'equalizer', web: 'equalizer' }} size={18} tintColor={theme.palette.accent} />}
         </>}</PinContextMenu>
@@ -237,7 +238,7 @@ export default function CollectionScreen() {
             <LinearGradient pointerEvents="none" colors={[theme.palette.accent + '00', collectionSurface]} locations={[0.4, 1]} style={StyleSheet.absoluteFill} />
           </View> : !isDownloads && <Link.AppleZoomTarget><TealArtwork onArtworkChange={setArtworkUri} coverArt={coverArt} releaseMbId={isArtist ? catalogArtwork : releaseMbId} artist={isArtist ? rankingArtist : isAlbum ? album.data?.artist || remoteArtist : isSong ? song.data?.artist : undefined} track={isSong ? song.data?.title : undefined} release={isAlbum ? name : undefined} size={coverSize} radius={isArtist ? coverSize / 2 : tokens.borderRadius.lg} /></Link.AppleZoomTarget>}
           <AppText variant="title" accessibilityRole="header" accessibilityLabel={listenerRank === 1 ? _(msg`${title}, number one listener`) : title} style={styles.center}>
-            {title}{listenerRank === 1 && <AppText variant="title" tone="accent"> ★</AppText>}
+            {title}{isSong && song.data?.explicit ? " 🅴" : ""}{listenerRank === 1 && <AppText variant="title" tone="accent"> ★</AppText>}
           </AppText>
           {isPlaylist && !!playlist.data?.owner && <AppText variant="headline" style={styles.center}>{playlist.data.owner}</AppText>}
           {isFavorites && !!connection?.username && <AppText variant="headline" style={styles.center}>{connection.username}</AppText>}

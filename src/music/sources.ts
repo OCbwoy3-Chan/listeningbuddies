@@ -10,7 +10,7 @@ export type Library = {
   appleCatalog: boolean;
   appleLibrary?: boolean;
   priority: string[];
-  enrichment: ('apple' | 'musicbrainz')[];
+  enrichment: ('apple' | 'musicbrainz' | 'coverartarchive' | 'itunes')[];
   storefront?: Promise<string>;
 };
 

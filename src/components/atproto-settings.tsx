@@ -91,7 +91,7 @@ function PermissionRow({ label, granted, grantedLabel }: { label: string; grante
 export function ATProtocolSettings() {
   const { _ } = useLingui();
   const { tealAppViewUrl, status, profileAuthorized, scrobbleAuthorized, statusAuthorized, authorizePermissions,
-    scrobblingRequested, setScrobblingEnabled } = useAccount();
+    scrobblingRequested, setScrobblingEnabled, pendingScrobbles, scrobbleSyncError, statusSyncError, retryListeningSync } = useAccount();
   const busy = status !== 'idle';
 
   function changeScrobbling(enabled: boolean) {
@@ -99,7 +99,7 @@ export function ATProtocolSettings() {
       void setScrobblingEnabled(false);
       return;
     }
-    Alert.alert(_(msg`Share your listens?`), _(msg`Your current track and qualifying listens are published publicly on your ATProto account. Turning scrobbling off clears pending listens and your listening status.`), [
+    Alert.alert(_(msg`Share your listens?`), _(msg`Your current track, qualifying listens and the account you listen along with are published publicly on your ATProto account. Turning scrobbling off clears pending listens and your listening status.`), [
       { text: _(msg`Cancel`), style: 'cancel' },
       { text: _(msg`Enable`), onPress: () => void setScrobblingEnabled(true) },
     ]);
@@ -118,6 +118,17 @@ export function ATProtocolSettings() {
         <ToggleRow label={_(msg`Scrobble to teal.fm`)} value={scrobblingRequested} disabled={busy} onChange={changeScrobbling} />
         <Divider />
         <SettingLink title={_(msg`Scrobble Metadata`)} href={'/account/scrobble-metadata'} />
+        {scrobblingRequested && (pendingScrobbles > 0 || scrobbleSyncError || statusSyncError) && <>
+          <Divider />
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <AppText>{_(msg`Pending listens: ${pendingScrobbles}`)}</AppText>
+              {!!scrobbleSyncError && <AppText variant="caption" tone="secondary">{_(msg`Scrobble sync error: ${scrobbleSyncError}`)}</AppText>}
+              {!!statusSyncError && <AppText variant="caption" tone="secondary">{_(msg`Status sync error: ${statusSyncError}`)}</AppText>}
+            </View>
+            <AppButton label={_(msg`Retry`)} disabled={busy} onPress={retryListeningSync} />
+          </View>
+        </>}
       </Section>
       <Section title={_(msg`Services`)}>
         <SettingLink title={_(msg`AppView`)} detail={tealAppViewUrl} href={'/account/app-view'} />
