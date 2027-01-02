@@ -23,6 +23,9 @@ final class ListenAlongTrace: @unchecked Sendable {
   private let noteNames = Set([
     "jetstream", "poll", "notModified", "delete", "stale", "reconnect", "failure", "intentStop",
     "intentRetry", "candidate", "refresh", "resolve", "seek", "confirm", "load", "expired",
+    "durationMismatch", "identifierMismatch", "versionMismatch", "titleMismatch", "artistMismatch",
+    "albumMismatch", "ambiguousMatch", "interruptionBegan", "interruptionResumable", "interruptionNoResume",
+    "interruptionSuspended",
   ])
   private let encoder = JSONEncoder()
   private var directory: URL {

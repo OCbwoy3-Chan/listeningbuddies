@@ -68,96 +68,154 @@ export function parseListeningStatus(value: unknown, now = Date.now()): Listenin
   return { time, expiry: new Date(expiry).toISOString(), item };
 }
 
-async function getRecord(did: string, collection: string, signal?: AbortSignal) {
+async function getRecord(did: string, collection: string, signal?: AbortSignal): Promise<{ status: ListeningStatus | null; cid?: string }> {
   const params = new URLSearchParams({ repo: did, collection, rkey: 'self' });
-  const response = await fetch(`${recordEndpoint}?${params}`, { signal, credentials: 'omit' });
-  if (response.status === 404) return null;
-  const body = await response.json();
-  if (response.status === 400 && body.error === 'RecordNotFound') return null;
-  if (!response.ok) throw new Error('Could not load listening status');
-  return parseListeningStatus(body.value);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  if (signal?.aborted) abort();
+  const timeout = setTimeout(abort, 8000);
+  try {
+    const response = await fetch(`${recordEndpoint}?${params}`, { signal: controller.signal, credentials: 'omit', cache: 'no-store' });
+    if (response.status === 404) return { status: null };
+    const body = await response.json();
+    if (response.status === 400 && body.error === 'RecordNotFound') return { status: null };
+    if (!response.ok) throw new Error('Could not load listening status');
+    return { status: parseListeningStatus(body.value), cid: str(body.cid) };
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', abort);
+  }
 }
 
-function newest(statuses: (ListeningStatus | null | undefined)[]) {
-  return statuses.filter((status): status is ListeningStatus => !!status && Date.parse(status.expiry) > Date.now())
+function newest(statuses: (ListeningStatus | null | undefined)[], now: number) {
+  return statuses.filter((status): status is ListeningStatus => !!status && Date.parse(status.expiry) > now)
     .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))[0] ?? null;
 }
 
-export async function getListeningStatus(did: string, signal?: AbortSignal): Promise<ListeningStatus | null> {
-  const statuses = await Promise.all(collections.map(collection => getRecord(did, collection, signal)));
-  return newest(statuses);
+// Keep each collection separately so a failed lookup cannot erase the other
+// collection's last known status. HTTP and Jetstream update the same records.
+type FriendStatusRecord = {
+  status: ListeningStatus | null;
+  cid?: string;
+  retired?: string[];
+  deletedByStream?: boolean;
+  pendingCID?: string;
+  eventAt?: number;
+};
+
+export type FriendStatusRecords = Map<string, FriendStatusRecord>;
+
+function replaceRecord(previous: FriendStatusRecord | undefined, next: FriendStatusRecord): FriendStatusRecord {
+  const retired = previous?.retired ?? [];
+  return {
+    ...next,
+    retired: previous?.cid && previous.cid !== next.cid ? [...retired, previous.cid].slice(-16) : retired,
+  };
 }
 
-export async function getFriendsListening(profiles: FriendProfile[], signal?: AbortSignal) {
-  const listeners: ListeningFriend[] = [];
-  let failed = false;
-  for (let index = 0; index < profiles.length; index += 8) {
-    if (signal?.aborted) throw new Error('Status lookup cancelled');
-    await Promise.all(profiles.slice(index, index + 8).map(async profile => {
-      try {
-        const status = await getListeningStatus(profile.did, signal);
-        if (status) listeners.push({ ...profile, status });
-      } catch {
-        failed = true;
-      }
-    }));
-  }
-  if (signal?.aborted) throw new Error('Status lookup cancelled');
-  return { listeners, failed };
+export function friendStatus(records: FriendStatusRecords, did: string, now: number) {
+  return newest(collections.map(collection => records.get(`${did}/${collection}`)?.status), now);
 }
 
-export function subscribeListeningStatus(dids: readonly string[], callback: (did: string, status: ListeningStatus | null) => void): () => void {
-  const stop: (() => void)[] = [];
-  // Jetstream filters limit each subscription to 100 DIDs for portability.
+export function subscribeListeningStatus(
+  dids: readonly string[],
+  records: FriendStatusRecords,
+  changed: (pending: boolean, failed: boolean) => void,
+) {
+  const groups: { refresh: () => Promise<void>; stop: () => void }[] = [];
+  const failed = new Set<string>();
+  const pending = new Set<string>();
+  const publish = () => changed(pending.size > 0, failed.size > 0);
+  for (const did of dids) for (const collection of collections) pending.add(`${did}/${collection}`);
+
   for (let offset = 0; offset < dids.length; offset += 100) {
     const group = dids.slice(offset, offset + 100);
     const allowed = new Set(group);
-    const records = new Map<string, ListeningStatus | null>();
     const revisions = new Map<string, number>();
+    const eventTimes = new Map<string, number>();
     const controller = new AbortController();
     let socket: WebSocket | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
-    let cursor = 0;
     let stopped = false;
+    let refreshing: Promise<void> | undefined;
     const key = (did: string, collection: string) => `${did}/${collection}`;
-    const publish = (did: string) => callback(did, newest(collections.map(collection => records.get(key(did, collection)))));
-    async function refresh(did: string) {
-      await Promise.all(collections.map(async collection => {
-        const id = key(did, collection), revision = revisions.get(id);
-        try {
-          const status = await getRecord(did, collection, controller.signal);
-          if (!stopped && revision === revisions.get(id)) records.set(id, status);
-        } catch { /* A transient lookup failure does not clear a known status. */ }
-      }));
-      if (!stopped && collections.some(collection => records.has(key(did, collection)))) publish(did);
+
+    async function refreshRecord(did: string, collection: string) {
+      const id = key(did, collection), revision = revisions.get(id);
+      try {
+        const next = await getRecord(did, collection, controller.signal);
+        if (!stopped && revision === revisions.get(id)) {
+          failed.delete(id);
+          const previous = records.get(id);
+          if (next.cid && previous?.retired?.includes(next.cid)) return;
+          // Slingshot may briefly return the old record while indexing a commit.
+          if (previous?.eventAt && Date.now() - previous.eventAt < 5000 && next.cid !== previous.cid) return;
+          if (previous?.deletedByStream && next.cid && previous.pendingCID !== next.cid) {
+            records.set(id, { ...previous, pendingCID: next.cid });
+            return;
+          }
+          records.set(id, replaceRecord(previous, {
+            ...next,
+            deletedByStream: !next.cid && previous?.deletedByStream,
+          }));
+        }
+      } catch {
+        if (!stopped && revision === revisions.get(id)) failed.add(id);
+      } finally {
+        if (!stopped) pending.delete(id);
+      }
     }
-    async function refreshAll() {
-      for (let index = 0; index < group.length && !stopped; index += 8) await Promise.all(group.slice(index, index + 8).map(refresh));
+
+    function refresh() {
+      if (refreshing) return refreshing;
+      refreshing = (async () => {
+        for (let index = 0; index < group.length && !stopped; index += 8) {
+          await Promise.all(group.slice(index, index + 8).flatMap(did => collections.map(collection => refreshRecord(did, collection))));
+          if (!stopped) publish();
+        }
+      })().finally(() => { refreshing = undefined; });
+      return refreshing;
     }
+
     function connect() {
       if (stopped) return;
       const params = new URLSearchParams();
       for (const collection of collections) params.append('wantedCollections', collection);
       for (const did of group) params.append('wantedDids', did);
-      if (cursor) params.set('cursor', String(cursor));
       const ws = new WebSocket(`wss://${jetstreams[failures % jetstreams.length]}/subscribe?${params}`);
       socket = ws;
       ws.onopen = () => {
         failures = 0;
-        void refreshAll();
+        // An in-flight snapshot might have started before this socket connected.
+        void (refreshing ?? Promise.resolve()).then(() => {
+          if (!stopped && socket === ws) void refresh();
+        });
       };
       ws.onmessage = ({ data }) => {
-        if (stopped || typeof data !== 'string') return;
+        if (stopped || socket !== ws || typeof data !== 'string') return;
         try {
           const event = JSON.parse(data);
           const { did, commit } = event;
-          if (!allowed.has(did) || event.kind !== 'commit' || !commit || commit.rkey !== 'self' || !collections.includes(commit.collection)) return;
+          if (!allowed.has(did) || event.kind !== 'commit' || !commit || commit.rkey !== 'self' || !collections.includes(commit.collection) ||
+              !['create', 'update', 'delete'].includes(commit.operation)) return;
           const id = key(did, commit.collection);
-          if (typeof event.time_us === 'number') cursor = Math.max(cursor, event.time_us);
+          if (typeof event.time_us === 'number') {
+            if (event.time_us <= (eventTimes.get(id) ?? 0)) return;
+            eventTimes.set(id, event.time_us);
+          }
           revisions.set(id, (revisions.get(id) ?? 0) + 1);
-          records.set(id, commit.operation === 'delete' ? null : parseListeningStatus(commit.record));
-          publish(did);
+          const deleted = commit.operation === 'delete';
+          records.set(id, replaceRecord(records.get(id), {
+            status: deleted ? null : parseListeningStatus(commit.record),
+            cid: deleted ? undefined : str(commit.cid),
+            deletedByStream: deleted,
+            eventAt: Date.now(),
+          }));
+          failed.delete(id);
+          pending.delete(id);
+          publish();
         } catch { /* Ignore malformed events. */ }
       };
       ws.onerror = () => ws.close();
@@ -167,13 +225,28 @@ export function subscribeListeningStatus(dids: readonly string[], callback: (did
         timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** Math.min(failures, 5)));
       };
     }
+
     connect();
-    stop.push(() => {
-      stopped = true;
-      controller.abort();
-      clearTimeout(timer);
-      socket?.close();
+    groups.push({
+      refresh,
+      stop() {
+        stopped = true;
+        controller.abort();
+        clearTimeout(timer);
+        socket?.close();
+      },
     });
   }
-  return () => stop.forEach(cleanup => cleanup());
+
+  const refresh = async () => { await Promise.all(groups.map(group => group.refresh())); };
+  publish();
+  void refresh();
+  const poll = setInterval(() => void refresh(), 30_000);
+  return {
+    refresh,
+    stop() {
+      clearInterval(poll);
+      groups.forEach(group => group.stop());
+    },
+  };
 }

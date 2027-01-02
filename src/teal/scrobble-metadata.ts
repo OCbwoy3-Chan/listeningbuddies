@@ -1,6 +1,7 @@
 import type { ScrobbleMetadata } from '@/auth/settings';
 import { getArtistCredits } from '@/music/artist-credits';
-import { mbid, musicBrainzJson } from '@/music/musicbrainz';
+import { mbid } from '@/music/musicbrainz';
+import { brainzRecordings, type BrainzRecording } from '@/music/musicbrainz-identity';
 import { getAlbum, getArtist, getSong, type NavidromeConnection, type NavidromeSong } from '@/music/navidrome';
 
 export const clientAgent = 'stream.kralsei.listeningbuddies/1.0.0';
@@ -66,36 +67,9 @@ export function makePlayItem(song: NavidromeSong, playedTime: string, metadata: 
   };
 }
 
-type Recording = {
-  id: string;
-  title: string;
-  length?: number;
-  isrcs?: string[];
-  releases?: { id: string; title: string }[];
-  'artist-credit'?: { name: string; artist: { id: string; name: string } }[];
-};
-
-// Exact matching only. Ambiguous recordings or editions never produce IDs.
-const searches = new Map<string, Promise<Recording[]>>();
-async function findRecordings(item: PlayItem, song: NavidromeSong, signal?: AbortSignal): Promise<Recording[]> {
-  if (!item.artists.length && !item.isrc) return [];
-  const quote = (value: string) => '"' + value.replace(/["\\]/g, '\\$&') + '"';
-  const query = item.isrc
-    ? 'isrc:' + item.isrc
-    : 'recording:' + quote(item.trackName) + ' AND artist:' + quote(item.artists[0].artistName);
-  const searchKey = query;
-  let task = searches.get(searchKey);
-  if (!task) {
-    task = musicBrainzJson<{ recordings?: Recording[] }>('/ws/2/recording?' + new URLSearchParams({ query, fmt: 'json', limit: '25' }), signal)
-      .then(data => data.recordings ?? [])
-      .catch(error => {
-        searches.delete(searchKey);
-        throw error;
-      });
-    searches.set(searchKey, task);
-    if (searches.size > 200) searches.delete(searches.keys().next().value!);
-  }
-  const results = await task;
+async function findRecordings(item: PlayItem, song: NavidromeSong, signal?: AbortSignal): Promise<BrainzRecording[]> {
+  if (!item.artists.length && !item.isrc && !item.recordingMbId) return [];
+  const results = await brainzRecordings(item.trackName, item.artists[0]?.artistName, item.isrc, item.recordingMbId, signal);
   return results.filter(recording => {
     if (key(recording.title) !== key(item.trackName) || !mbid(recording.id)) return false;
     if (item.recordingMbId && mbUri(recording.id) !== item.recordingMbId) return false;

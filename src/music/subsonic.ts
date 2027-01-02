@@ -35,13 +35,14 @@ export type NavidromeSong = {
   recordingMbId?: string;
   trackMbId?: string;
   releaseMbId?: string;
+  releaseGroupMbId?: string;
   isrc?: string[] | string;
   suffix?: string;
   size?: number;
   starred?: string;
 };
 
-export type NavidromeAlbum = { id: string; name: string; artist?: string; artistId?: string; artists?: { id: string; name: string; musicBrainzId?: string }[]; coverArt?: string; year?: number; genre?: string; starred?: string; songCount?: number; song?: NavidromeSong[]; musicBrainzId?: string };
+export type NavidromeAlbum = { id: string; name: string; artist?: string; artistId?: string; artists?: { id: string; name: string; musicBrainzId?: string }[]; coverArt?: string; year?: number; genre?: string; starred?: string; songCount?: number; song?: NavidromeSong[]; musicBrainzId?: string; releaseGroupMbId?: string };
 export type NavidromeArtist = { id: string; name: string; coverArt?: string; album?: NavidromeAlbum[]; musicBrainzId?: string };
 export type NavidromePlaylist = { id: string; name: string; owner?: string; editable?: boolean; coverArt?: string; entry?: NavidromeSong[] };
 export type LyricLine = { value: string; start?: number };

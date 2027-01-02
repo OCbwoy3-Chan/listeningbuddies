@@ -6,6 +6,8 @@ import { appleAlbum, appleAlbums, appleArtist, appleArtists, applePlaylist, appl
 import { isApple, provider, rawId, serverFor, sourceId, withSource, scoped, type Library } from './sources';
 import { mergeSongs, normalize, resolveRecording } from './recordings';
 import { cached, remember } from './music-cache';
+import { mbid } from './musicbrainz';
+import { cachedNamedReleaseGroup, cachedReleaseGroup, findReleaseGroup, releaseGroupForRelease } from './musicbrainz-identity';
 import { favoriteSongs, withFavorite } from './favorites';
 
 export type { NavidromeConnection, NavidromeAlbum, NavidromeArtist, NavidromeSong, NavidromePlaylist, NavidromeGenre, LyricLine, SearchResults } from './subsonic';
@@ -37,27 +39,48 @@ function saveCollectionGroup(kind: 'album' | 'artist', ids: string[]) {
   if (group.length > 1) for (const id of group) remember('collection:' + kind + ':' + id, group);
 }
 
-function mergeCollections<T extends Album | Artist>(kind: 'album' | 'artist', items: T[], keyFor: (item: T) => string) {
+function mergeCollections<T extends Album | Artist>(kind: 'album' | 'artist', items: T[], keyFor: (item: T) => string, identity: (item: T) => string | undefined) {
   const groups = new Map<string, T[]>();
+  const identities = new Map<string, Set<string>>();
   for (const item of items) {
+    const id = identity(item);
+    if (!id) continue;
     const key = keyFor(item);
+    const group = identities.get(key) ?? new Set<string>();
+    group.add(id);
+    identities.set(key, group);
+  }
+  for (const item of items) {
+    const fallback = keyFor(item);
+    const known = identities.get(fallback);
+    const id = identity(item) ?? (known?.size === 1 ? [...known][0] : undefined);
+    const key = id ? 'mbid:' + id : fallback;
+
     const group = groups.get(key) ?? [];
-    const conflict = group.some(other => other.musicBrainzId && item.musicBrainzId && other.musicBrainzId !== item.musicBrainzId);
-    if (conflict) groups.set(item.id, [item]);
-    else if (!group.some(other => other.id === item.id)) groups.set(key, [...group, item]);
+    if (!group.some(other => other.id === item.id)) groups.set(key, [...group, item]);
   }
   return [...groups.values()].map(group => {
     saveCollectionGroup(kind, group.map(item => item.id));
-    return group[0];
+    const first = group[0];
+    const coverArt = group.find(item => item.coverArt)?.coverArt;
+    return { ...first, coverArt };
+
   });
+}
+export function albumIdentity(album: Album) {
+  return mbid(album.releaseGroupMbId) ?? cachedReleaseGroup(album.musicBrainzId)
+    ?? (!album.musicBrainzId ? cachedNamedReleaseGroup(album.name, album.artist) : undefined);
 }
 export function mergeAlbums(items: Album[]) {
   return mergeCollections('album', items, album => album.artist
     ? JSON.stringify([normalize(album.artist), normalize(album.name), album.year, album.songCount])
-    : album.id);
+    : album.id, album => {
+    const group = albumIdentity(album);
+    return group ? JSON.stringify([group, normalize(album.name), album.year, album.songCount]) : mbid(album.musicBrainzId);
+  });
 }
 function mergeArtists(items: Artist[]) {
-  return mergeCollections('artist', items, artist => normalize(artist.name));
+  return mergeCollections('artist', items, artist => normalize(artist.name), artist => mbid(artist.musicBrainzId));
 }
 
 // A merged page may have fewer than 50 distinct items, even when all sources
@@ -117,7 +140,9 @@ export async function getAlbum(c: Connection, id: string, signal?: AbortSignal):
   const albums = await collect(collectionGroup('album', id).map(copy => albumFromSource(c, copy, signal)));
   const primary = albums[0];
   if (!primary) throw new Error('Album unavailable');
-  return { ...primary, song: mergeSongs(albums.flatMap(album => album.song ?? [])).map(withFavorite) };
+  const releaseGroupMbId = albumIdentity(primary) ?? await (primary.musicBrainzId
+    ? releaseGroupForRelease(primary.musicBrainzId, signal) : findReleaseGroup(primary.name, primary.artist, signal)).catch(() => null);
+  return { ...primary, releaseGroupMbId: releaseGroupMbId ?? undefined, song: mergeSongs(albums.flatMap(album => album.song ?? [])).map(withFavorite) };
 }
 async function artistFromSource(c: Connection, id: string, signal?: AbortSignal): Promise<Artist> {
   if (isApple(id) && c.library?.apple) return appleArtist(c.library, id, signal);
@@ -182,10 +207,11 @@ export const addSongToPlaylist = (c: Connection, playlist: string, id: string) =
 export const setAlbumFavorite = async (c: Connection, id: string, favorite: boolean) => api.setAlbumFavorite(serverFor(c, id), rawId(id), favorite);
 export const createShareLink = async (c: Connection, id: string) => api.createShareLink(serverFor(c, id), rawId(id));
 export const getSongLyrics = async (c: Connection, id: string, signal?: AbortSignal) => isApple(id) ? [] : api.getSongLyrics(serverFor(c, id), rawId(id), signal);
-export function getArtworkUrl(c: Connection, id: string, size = 200) {
+export function getArtworkUrl(c: Connection | null | undefined, id: string, size = 200) {
   if (/^https:\/\/(?:[\w.-]+\.mzstatic\.com|coverartarchive\.org)\//i.test(id)) {
     return id.replaceAll('{w}', String(size)).replaceAll('{h}', String(size)).replace('{f}', 'jpg');
   }
+  if (!c) return '';
   try { return api.getArtworkUrl(serverFor(c, id), rawId(id), size); }
   catch { return ''; }
 }

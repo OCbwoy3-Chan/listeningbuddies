@@ -11,10 +11,10 @@ import { appleArtworkRef, isAppleArtworkRef, resolveAppleArtwork } from '@/music
 import { resolveRecording } from '@/music/recordings';
 import type { NavidromeSong } from '@/music/navidrome';
 import { getArtworkUrl } from '@/music/navidrome';
-import { musicBrainzJson } from '@/music/musicbrainz';
+import { releaseGroupForRelease } from '@/music/musicbrainz-identity';
 import { coverUrl } from '@/teal/api';
 
-export function SongArtwork({ song, coverArt, fallbackUri, size = 48, radius = 8, animated = false, onLocalArtworkError, onArtworkChange }: { song?: NavidromeSong; coverArt?: string; fallbackUri?: string; size?: number; radius?: number; animated?: boolean; onLocalArtworkError?: () => void; onArtworkChange?: (uri?: string) => void }) {
+export function SongArtwork({ song, coverArt, fallbackUri, releaseGroupMbId, size = 48, radius = 8, animated = false, onLocalArtworkError, onArtworkChange }: { song?: NavidromeSong; coverArt?: string; fallbackUri?: string; releaseGroupMbId?: string; size?: number; radius?: number; animated?: boolean; onLocalArtworkError?: () => void; onArtworkChange?: (uri?: string) => void }) {
   const t = useTheme();
   const reduceMotion = useReducedMotion();
   const [failedArtwork, setFailedArtwork] = useState<string>();
@@ -23,7 +23,7 @@ export function SongArtwork({ song, coverArt, fallbackUri, size = 48, radius = 8
   const { connection } = useConnection();
   const requestedSize = size > 200 ? 800 : size > 100 ? 400 : 200;
   const source = coverArt ?? song?.coverArt;
-  const directArtwork = connection && source ? getArtworkUrl(connection, source, requestedSize) : undefined;
+  const directArtwork = source ? getArtworkUrl(connection, source, requestedSize) : undefined;
   const artworkRef = isAppleArtworkRef(source) ? source : (!directArtwork || directArtwork === failedArtwork) && song
     ? appleArtworkRef(song.artist, song.album) : undefined;
   const appleArtwork = useQuery({
@@ -44,24 +44,21 @@ export function SongArtwork({ song, coverArt, fallbackUri, size = 48, radius = 8
     queryFn: ({ signal }) => resolveAppleArtwork(enrichedRef!, requestedSize, signal),
     enabled: isAppleArtworkRef(enrichedRef), staleTime: 3600000, retry: false,
   });
-  const enrichedArtwork = enrichedAppleArtwork.data ?? (connection && enrichedRef ? getArtworkUrl(connection, enrichedRef, requestedSize) : undefined);
+  const enrichedArtwork = enrichedAppleArtwork.data ?? (enrichedRef ? getArtworkUrl(connection, enrichedRef, requestedSize) : undefined);
   fallbackUri ??= enrichedArtwork;
   const releaseId = fallbackUri?.match(/^https:\/\/coverartarchive\.org\/release\/([\da-f-]{36})\/front-\d+$/i)?.[1];
   const group = useQuery({
     queryKey: ['musicbrainz', 'release-group-for-cover', releaseId],
-    queryFn: async ({ signal }) => {
-      const release = await musicBrainzJson<{ 'release-group'?: { id?: string } }>(`/ws/2/release/${releaseId}?inc=release-groups&fmt=json`, signal);
-      return release['release-group']?.id ?? null;
-    },
-    enabled: !!releaseId && fallbackUri === failedFallback,
+    queryFn: ({ signal }) => releaseGroupForRelease(releaseId, signal),
+    enabled: !releaseGroupMbId && !!releaseId && fallbackUri === failedFallback,
     staleTime: Infinity,
     gcTime: 24 * 60 * 60_000,
     retry: false,
   });
-  const groupArtwork = coverUrl(group.data ?? undefined, 'release-group');
+  const groupArtwork = coverUrl(releaseGroupMbId ?? song?.releaseGroupMbId ?? group.data ?? undefined, 'release-group');
   const artwork = localArtwork && localArtwork !== failedArtwork
     ? localArtwork
-    : fallbackUri !== failedFallback
+    : fallbackUri && fallbackUri !== failedFallback
       ? fallbackUri
       : groupArtwork !== failedGroup ? groupArtwork : undefined;
 

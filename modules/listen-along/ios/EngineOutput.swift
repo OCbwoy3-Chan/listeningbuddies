@@ -37,10 +37,15 @@ final class EngineOutput {
 
   func prepare(asset: AVURLAsset?, stop: @escaping @MainActor () -> Void) async throws {
     try validate()
-    let audio = AVAudioSession.sharedInstance()
-    try audio.setCategory(.playback, mode: .default)
-    try audio.setActive(true)
-    activated = true
+    // MusicKit and MediaPlayer own their audio sessions. Competing activation
+    // during their preparation can interrupt the shared player.
+    if media.kind == .file || media.kind == .stream {
+      let audio = AVAudioSession.sharedInstance()
+      try audio.setCategory(.playback, mode: .default)
+      try audio.setActive(true)
+      activated = true
+    }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     let center = MPRemoteCommandCenter.shared()
     let controls = [center.pauseCommand, center.stopCommand, center.togglePlayPauseCommand]
     for command in controls {
@@ -197,7 +202,6 @@ final class EngineOutput {
     if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
     endObserver = nil
     if filePlayer != nil {
-      MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
       filePlayer?.currentItem?.cancelPendingSeeks()
       filePlayer?.currentItem?.asset.cancelLoading()
       filePlayer?.replaceCurrentItem(with: nil)
@@ -229,8 +233,9 @@ final class EngineOutput {
       }
     }
     if let filePlayer, filePlayer.rate != 0 || filePlayer.currentItem != nil { return false }
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     if activated {
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      try? AVAudioSession.sharedInstance().setActive(false)
       activated = false
     }
     return true

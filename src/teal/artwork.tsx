@@ -19,9 +19,10 @@ export function useTealSongMetadata(artist?: string, track?: string, release?: s
 }
 
 /** Prefer local cover art. Fetch additional AppView metadata only when needed. */
-export function TealArtwork({ coverArt, releaseMbId, artist, track, release, size, radius, onArtworkChange }: {
+export function TealArtwork({ coverArt, releaseMbId, releaseGroupMbId, artist, track, release, size, radius, onArtworkChange }: {
   coverArt?: string;
   releaseMbId?: string;
+  releaseGroupMbId?: string;
   artist?: string;
   track?: string;
   release?: string;
@@ -33,7 +34,7 @@ export function TealArtwork({ coverArt, releaseMbId, artist, track, release, siz
   const { connection } = useConnection();
   const [failedLocal, setFailedLocal] = useState<string>();
   const hasLocal = !!connection && !!coverArt && coverArt !== failedLocal;
-  const knownCover = coverUrl(releaseMbId);
+  const knownCover = coverUrl(releaseMbId) || coverUrl(releaseGroupMbId, 'release-group');
   const needsMetadata = !hasLocal && !knownCover;
   const song = useTealSongMetadata(artist, track, release, needsMetadata);
   const music = useQuery({
@@ -48,5 +49,5 @@ export function TealArtwork({ coverArt, releaseMbId, artist, track, release, siz
     && music.data.artist?.normalize('NFKC').trim().toLowerCase() === artist?.normalize('NFKC').trim().toLowerCase()
     ? music.data : undefined;
   const fallbackUri = knownCover || coverUrl(song.data?.releaseMbId || song.data?.coverMbId || compatible?.releaseMbId);
-  return <SongArtwork coverArt={coverArt} fallbackUri={fallbackUri} onArtworkChange={onArtworkChange} size={size} radius={radius} onLocalArtworkError={() => setFailedLocal(coverArt)} />;
+  return <SongArtwork releaseGroupMbId={releaseGroupMbId} coverArt={coverArt} fallbackUri={fallbackUri} onArtworkChange={onArtworkChange} size={size} radius={radius} onLocalArtworkError={() => setFailedLocal(coverArt)} />;
 }

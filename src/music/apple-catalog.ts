@@ -22,18 +22,24 @@ type StoreItem = {
   wrapperType?: string; kind?: string; trackId?: number; trackName?: string;
   artistId?: number; artistName?: string; collectionId?: number; collectionName?: string;
   collectionType?: string; trackCount?: number; trackTimeMillis?: number; releaseDate?: string;
-  primaryGenreName?: string; trackNumber?: number; discNumber?: number;
+  primaryGenreName?: string; trackNumber?: number; discNumber?: number; artworkUrl100?: string; artworkUrl60?: string; isrc?: string;
 };
 
 export const storeCountry = () => getLocales()[0]?.regionCode ?? 'US';
 const storeId = (id?: number) => Number.isSafeInteger(id) && id! > 0 ? appleId('store:' + id) : undefined;
+const storeArtwork = (item: StoreItem) => {
+  const url = item.artworkUrl100 ?? item.artworkUrl60;
+  return url && /^https:\/\/[^/]+\.mzstatic\.com\//i.test(url)
+    ? url.replace(/\/\d+x\d+(?=[^/]*\.[a-z]+$)/i, '/{w}x{h}')
+    : appleArtworkRef(item.artistName, item.collectionName);
+};
 const storeYear = (item: StoreItem) => Number(item.releaseDate?.slice(0, 4)) || undefined;
 
 async function storeItems(path: 'search' | 'lookup', params: Record<string, string>, signal?: AbortSignal): Promise<StoreItem[]> {
   const query = new URLSearchParams({ country: storeCountry(), media: 'music', ...params });
   if (signal?.aborted) throw new Error('Cancelled');
   const url = 'https://itunes.apple.com/' + path + '?' + query;
-  const items = await lookup('itunes:metadata-v2:' + url, async () => {
+  const items = await lookup('itunes:metadata-v3:' + url, async () => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
@@ -42,9 +48,9 @@ async function storeItems(path: 'search' | 'lookup', params: Record<string, stri
       const data: { results: StoreItem[] } = await response.json();
       const items = data.results.map(({ wrapperType, kind, trackId, trackName, artistId, artistName,
         collectionId, collectionName, collectionType, trackCount, trackTimeMillis, releaseDate,
-        primaryGenreName, trackNumber, discNumber }) => ({
+        primaryGenreName, trackNumber, discNumber, artworkUrl100, artworkUrl60, isrc }) => ({
         wrapperType, kind, trackId, trackName, artistId, artistName, collectionId, collectionName,
-        collectionType, trackCount, trackTimeMillis, releaseDate, primaryGenreName, trackNumber, discNumber,
+        collectionType, trackCount, trackTimeMillis, releaseDate, primaryGenreName, trackNumber, discNumber, artworkUrl100, artworkUrl60, isrc,
       }));
       return items.length ? items : null;
     } finally { clearTimeout(timeout); }
@@ -53,14 +59,25 @@ async function storeItems(path: 'search' | 'lookup', params: Record<string, stri
   return items ?? [];
 }
 
+export async function storeAlbumArtwork(artist: string | null, album: string | null, catalogId: string | null, signal?: AbortSignal) {
+  const items = catalogId
+    ? await storeItems('lookup', { id: catalogId, entity: 'song' }, signal)
+    : artist && album ? await storeItems('search', { term: artist + ' ' + album, entity: 'album', limit: '25' }, signal) : [];
+  const key = (name?: string | null) => name?.normalize('NFKC').toLowerCase().trim();
+  const matches = items.filter(item => catalogId ? String(item.trackId) === catalogId
+    : key(item.artistName) === key(artist) && key(item.collectionName) === key(album));
+  const artwork = [...new Set(matches.map(storeArtwork).filter(uri => uri?.startsWith('https://')))];
+  return artwork.length === 1 ? artwork[0] : undefined;
+}
+
 function storeSongs(items: StoreItem[]): Song[] {
   return items.flatMap(item => {
     const id = storeId(item.trackId);
     if (item.kind !== 'song' || !id || !item.trackName || !item.artistName) return [];
     return [{
-      id, catalogId: String(item.trackId), title: item.trackName, artist: item.artistName,
+      id, catalogId: String(item.trackId), title: item.trackName, artist: item.artistName, isrc: item.isrc,
       artistId: storeId(item.artistId), album: item.collectionName, albumId: storeId(item.collectionId),
-      coverArt: appleArtworkRef(item.artistName, item.collectionName),
+      coverArt: storeArtwork(item),
       duration: item.trackTimeMillis ? item.trackTimeMillis / 1000 : undefined,
       year: storeYear(item), genre: item.primaryGenreName, track: item.trackNumber, discNumber: item.discNumber,
     }];
@@ -72,7 +89,7 @@ function storeAlbums(items: StoreItem[]): Album[] {
     const id = storeId(item.collectionId);
     if (!id || !item.collectionName || !item.artistName || (item.kind !== 'song' && item.collectionType !== 'Album')) return [];
     const album: Album = { id, name: item.collectionName, artist: item.artistName,
-      artistId: storeId(item.artistId), coverArt: appleArtworkRef(item.artistName, item.collectionName), year: storeYear(item), genre: item.primaryGenreName, songCount: item.trackCount };
+      artistId: storeId(item.artistId), coverArt: storeArtwork(item), year: storeYear(item), genre: item.primaryGenreName, songCount: item.trackCount };
     return [[id, album] as const];
   })).values()];
 }
@@ -83,6 +100,15 @@ function storeArtists(items: StoreItem[]): Artist[] {
     if (!id || !item.artistName || (item.kind !== 'song' && item.wrapperType !== 'artist')) return [];
     return [[id, { id, name: item.artistName }] as const];
   })).values()];
+}
+
+export async function appleSongByCatalogId(library: Library, id: string, signal?: AbortSignal): Promise<Song | undefined> {
+  if (!/^\d+$/.test(id)) return;
+  if (library.appleCatalog) {
+    const item = await catalog(library).then(path => page(path + '/songs/' + id + '?include=albums,artists', signal)).then(result => result.data?.[0]).catch(() => undefined);
+    if (item) return song(item);
+  }
+  return storeSongs(await storeItems('lookup', { id, entity: 'song' }, signal)).find(item => item.catalogId === id);
 }
 
 async function catalog(library: Library) {
@@ -111,27 +137,27 @@ async function all(path: string, signal?: AbortSignal) {
   return values;
 }
 
-const art = (item: Resource, artist?: string, album?: string) => {
+const art = (item: Resource, artist?: string, album?: string, catalogId?: string) => {
   const url = item.attributes?.artwork?.url;
-  return url?.startsWith('https://') ? url : appleArtworkRef(artist, album, url?.startsWith('media-art:') ? url.slice(10) : undefined);
+  return url?.startsWith('https://') ? url : appleArtworkRef(artist, album, url?.startsWith('media-art:') ? url.slice(10) : undefined, catalogId);
 };
 const year = (item: Resource) => Number(item.attributes?.releaseDate?.slice(0, 4)) || undefined;
 function song(item: Resource): Song {
   const linked = item.relationships?.catalog?.data?.[0];
-  const a = { ...linked?.attributes, ...item.attributes };
+  const a = { ...linked?.attributes, ...Object.fromEntries(Object.entries(item.attributes ?? {}).filter(([, value]) => value != null && value !== '' && (!Array.isArray(value) || value.length > 0))) } as NonNullable<Resource['attributes']>;
   const saved = item.type === 'library-songs';
   const catalogId = saved ? a.playParams?.catalogId ?? linked?.id : item.id;
   const artist = item.relationships?.artists?.data?.[0];
   const album = item.relationships?.albums?.data?.[0];
   const coverArt = item.attributes?.artwork?.url?.startsWith('media-art:')
-    ? art(item, a.artistName, a.albumName)
-    : art(item) ?? (linked && art(linked)) ?? art(item, a.artistName, a.albumName);
+    ? art(item, a.artistName, a.albumName, catalogId)
+    : art(item) ?? (linked && art(linked)) ?? art(item, a.artistName, a.albumName, catalogId);
   return {
     id: appleId(item.id), title: a.name ?? '', artist: a.artistName, album: a.albumName,
     artistId: artist && appleId(artist.id), albumId: album && appleId(album.id),
     catalogId, libraryId: saved ? item.id.replace(/^local:/, '') : undefined, isrc: a.isrc,
     coverArt, duration: a.durationInMillis ? a.durationInMillis / 1000 : undefined,
-    year: year(item), genre: a.genreNames?.[0], discNumber: a.discNumber, track: a.trackNumber,
+    year: Number(a.releaseDate?.slice(0, 4)) || undefined, genre: a.genreNames?.[0], discNumber: a.discNumber, track: a.trackNumber,
   };
 }
 function album(item: Resource): Album {
@@ -200,7 +226,19 @@ export async function appleSong(library: Library, id: string, signal?: AbortSign
     if (!item) throw new Error('iTunes song unavailable');
     return item;
   }
-  return song((await resource(library, 'songs', id, signal)).item);
+  const result = song((await resource(library, 'songs', id, signal)).item);
+  if (result.libraryId && result.catalogId && (!result.isrc || !result.year || !result.genre || !result.duration || !result.track || !result.discNumber || !result.coverArt)) {
+    const details = await appleSongByCatalogId(library, result.catalogId, signal).catch(() => undefined);
+    if (details) {
+      for (const key of ['isrc', 'year', 'genre', 'track', 'discNumber', 'duration'] as const) {
+        if (!result[key] && details[key]) Object.assign(result, { [key]: details[key] });
+      }
+      result.album ||= details.album;
+      result.artist ||= details.artist;
+      result.coverArt ||= details.coverArt;
+    }
+  }
+  return result;
 }
 export async function appleAlbum(library: Library, id: string, signal?: AbortSignal): Promise<Album> {
   if (rawId(id).startsWith('store:')) {

@@ -1,6 +1,7 @@
-import { appleByIsrc, appleSearch, appleSong, storeCountry } from './apple-catalog';
+import { appleByIsrc, appleSearch, appleSong, appleSongByCatalogId, storeCountry } from './apple-catalog';
 import { lookup } from './music-cache';
-import { mbid, musicBrainzJson } from './musicbrainz';
+import { mbid } from './musicbrainz';
+import { brainzRecordings, findReleaseGroup, releaseGroupForRelease } from './musicbrainz-identity';
 import { availableCopies, copiesOf, digest, isApple, provider, withSource } from './sources';
 import { searchLibrary, type NavidromeConnection as Connection, type NavidromeSong as Song } from './subsonic';
 
@@ -73,28 +74,30 @@ export function mergeSongs(songs: Song[]) {
   return result;
 }
 
-type Recording = {
-  id: string; title: string; length?: number; isrcs?: string[];
-  'artist-credit'?: { name: string }[];
-  releases?: { id: string; title: string; date?: string }[];
-};
 async function brainz(song: Song, signal: AbortSignal) {
-  return lookup<Partial<Song>>('mb:' + fingerprint(song), async () => {
-    const id = recording(song);
-    const code = codes(song)[0];
-    const query = code ? 'isrc:' + code : 'recording:"' + song.title.replaceAll('"', '') + '" AND artist:"' + song.artist?.replaceAll('"', '') + '"';
-    const records = id ? [await musicBrainzJson<Recording>('/ws/2/recording/' + id + '?inc=isrcs+releases+artist-credits&fmt=json', signal)]
-      : (await musicBrainzJson<{ recordings: Recording[] }>('/ws/2/recording?fmt=json&limit=10&query=' + encodeURIComponent(query), signal)).recordings;
-    const matches = records.flatMap(record => {
-      const release = record.releases?.find(item => normalize(item.title) === normalize(song.album));
+  return lookup<Partial<Song>>('mb-resolved-v2:' + fingerprint(song), async () => {
+    const records = await brainzRecordings(song.title, song.artist, codes(song)[0], recording(song), signal);
+    const matches = records.filter(record => {
       const candidate: Song = { id: record.id, recordingMbId: record.id, title: record.title,
-        artist: record['artist-credit']?.map(a => a.name).join(', '), album: release?.title,
+        artist: record['artist-credit']?.map(a => a.name).join(', '),
+        album: record.releases?.some(item => normalize(item.title) === normalize(song.album)) ? song.album : undefined,
         duration: record.length ? record.length / 1000 : undefined, isrc: record.isrcs };
-      if (!sameRecording(song, candidate)) return [];
-      return [{ recordingMbId: record.id, isrc: record.isrcs, releaseMbId: release?.id,
-        year: Number(release?.date?.slice(0, 4)) || undefined, artist: candidate.artist, duration: candidate.duration }];
+      return sameRecording(song, candidate);
     });
-    return matches.length === 1 ? matches[0] : null;
+    if (matches.length !== 1) return null;
+    const record = matches[0];
+    const releases = record.releases?.filter(item => normalize(item.title) === normalize(song.album)) ?? [];
+    const release = releases.length === 1 ? releases[0] : releases.find(item => mbid(item.id) === mbid(song.releaseMbId));
+    const groupIds = [...new Set(releases.map(item => item['release-group']?.id))];
+    const group = release ? await releaseGroupForRelease(release.id, signal).catch(() => undefined)
+      : groupIds.length === 1 && groupIds[0] ? groupIds[0]
+      : await findReleaseGroup(song.album, song.artist, signal).catch(() => undefined);
+    return { recordingMbId: record.id, isrc: record.isrcs, releaseMbId: release?.id,
+      releaseGroupMbId: group ?? undefined,
+      year: Number(release?.date?.slice(0, 4)) || undefined,
+      artist: record['artist-credit']?.map(a => a.name).join(', '),
+      artists: record['artist-credit']?.map(credit => ({ id: '', name: credit.name, musicBrainzId: credit.artist.id })),
+      duration: record.length ? record.length / 1000 : undefined };
   }, signal);
 }
 
@@ -104,7 +107,7 @@ async function catalogMatch(c: Connection, song: Song, signal: AbortSignal) {
     const results = await appleSearch(library, song.title, true, signal);
     const saved = bestMatch(song, results.song ?? []);
     if (saved || signal.aborted) return saved;
-    const key = 'itunes:recording:' + storeCountry() + ':' + fingerprint(song);
+    const key = 'itunes:recording-v2:' + storeCountry() + ':' + fingerprint(song);
     const known = await lookup<Song>(key, async () => {
       const matches = await appleSearch(library, song.title + ' ' + song.artist, false, signal);
       return bestMatch(song, matches.song ?? []) ?? null;
@@ -130,10 +133,18 @@ function fill(track: Song, extra: Partial<Song>) {
   track.isrc ??= extra.isrc;
   track.recordingMbId ??= extra.recordingMbId;
   track.artist ||= extra.artist;
+  if (extra.artists?.length) {
+    track.artists = track.artists?.length ? track.artists.map(artist => ({
+      ...artist, musicBrainzId: artist.musicBrainzId ?? extra.artists?.find(credit => normalize(credit.name) === normalize(artist.name))?.musicBrainzId
+    })) : extra.artists;
+  }
   track.duration ||= extra.duration;
   if (track.album && extra.album && normalize(track.album) !== normalize(extra.album)) return;
   track.album ||= extra.album;
   track.releaseMbId ??= extra.releaseMbId;
+  track.releaseGroupMbId ??= extra.releaseGroupMbId;
+  track.track ||= extra.track;
+  track.discNumber ||= extra.discNumber;
   track.year ||= extra.year;
   track.genre ||= extra.genre;
   track.coverArt ||= extra.coverArt;
@@ -168,16 +179,22 @@ export async function resolveRecording(c: Connection, input: Song, enrich = fals
           const metadata = await brainz(linked, request).catch(() => undefined);
           if (metadata && !request.aborted) fill(linked, metadata);
         }
+        if (enrich && apple?.catalogId && (!apple.isrc || !apple.year || !apple.coverArt || !apple.genre)) {
+          const details = await appleSongByCatalogId(library, apple.catalogId, request).catch(() => undefined);
+          if (details && !request.aborted) fill(linked, details);
+        }
         if (!apple && !request.aborted && input.title && (input.artist || codes(input).length)) {
           apple = await catalogMatch(c, linked, request).catch(() => undefined);
           if (apple && !request.aborted) linked = linkCopies(linked, [apple]);
         }
         if (apple && enrich && !request.aborted) fill(linked, apple);
-      } else if (source === 'musicbrainz' && enrich && (!linked.coverArt || !codes(linked).length) && (recording(linked) || linked.artist)) {
+      } else if (source === 'musicbrainz' && enrich && (!linked.coverArt || !codes(linked).length || !recording(linked) || !linked.releaseGroupMbId) && (recording(linked) || linked.artist)) {
         const metadata = await brainz(linked, request).catch(() => undefined);
         if (request.aborted) return;
         if (metadata) fill(linked, metadata);
         const release = mbid(linked.releaseMbId);
+        if (release && !linked.releaseGroupMbId) linked.releaseGroupMbId = await releaseGroupForRelease(release, request).catch(() => null) ?? undefined;
+        if (linked.releaseGroupMbId) linked.coverArt ||= 'https://coverartarchive.org/release-group/' + linked.releaseGroupMbId + '/front-500';
         if (release) linked.coverArt ||= 'https://coverartarchive.org/release/' + release + '/front-500';
       }
     }

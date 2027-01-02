@@ -1,4 +1,5 @@
 import AVFoundation
+import MediaPlayer
 import UIKit
 
 @MainActor
@@ -7,6 +8,7 @@ final class ListenAlongEngine {
   var resolve: (EnginePlay) async throws -> [EngineCandidate] = { _ in [] }
   var changed: (EngineSnapshot) -> Void = { _ in }
   var trace: (EngineTrace) -> Void = { _ in }
+  var note: (String) -> Void = { _ in }
 
   let epoch = UUID().uuidString
   private var sessionID = ""
@@ -105,6 +107,7 @@ final class ListenAlongEngine {
     drain?.cancel()
     self.sessionID = sessionID
     clearTrace()
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     emit(.join, revision: sourceRevision)
     installObservers(sessionID)
     refresh(sessionID)
@@ -383,6 +386,7 @@ final class ListenAlongEngine {
       } else {
         heard += min(advancement, elapsed, 2)
         emit(.progress)
+        adapter.updateProgress()
       }
       let correction = drift.observe(error: play.target - position, uncertainty: play.uncertainty,
         time: now, canAdjust: state.enhanced && adapter.supportsRate)
@@ -473,19 +477,25 @@ final class ListenAlongEngine {
         let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
         let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
         let route = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        let suspended = note.userInfo?[AVAudioSessionInterruptionWasSuspendedKey] as? Bool ?? false
         Task { @MainActor in
           guard let self, self.sessionID == session, self.state.phase != .ended else { return }
           switch name {
           case AVAudioSession.interruptionNotification:
             if type == AVAudioSession.InterruptionType.began.rawValue {
+              self.note(suspended ? "interruptionSuspended" : "interruptionBegan")
               self.interrupted = true
               self.awaitingRefresh = false
               self.emit(.interrupt, reason: .interruption)
             } else if type == AVAudioSession.InterruptionType.ended.rawValue {
               self.interrupted = false
               if AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) {
+                self.note("interruptionResumable")
                 if !self.routeLost { self.reconnected() }
-              } else { self.routeLost = true }
+              } else {
+                self.note("interruptionNoResume")
+                self.routeLost = true
+              }
             }
           case AVAudioSession.routeChangeNotification:
             if route == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {

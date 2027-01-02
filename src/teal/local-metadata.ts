@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { useConnection } from '@/music/connection-provider';
-import { getArtist, getArtists, searchLibrary, type NavidromeSong } from '@/music/navidrome';
+import { albumIdentity, getArtist, getArtists, searchLibrary, type NavidromeSong } from '@/music/navidrome';
 import { getArtistCredits } from '@/music/artist-credits';
 
 function normalized(value?: string) {
@@ -44,7 +44,7 @@ export function selectSongMetadata(matches: NavidromeSong[], releaseName?: strin
   };
 }
 
-export function useLocalAlbum(name: string, artist?: string, releaseMbId?: string) {
+export function useLocalAlbum(name: string, artist?: string, releaseMbId?: string, releaseGroupMbId?: string) {
   const { connection } = useConnection();
   const nameKey = normalized(name);
   const artistName = normalized(artist);
@@ -62,6 +62,8 @@ export function useLocalAlbum(name: string, artist?: string, releaseMbId?: strin
   const albums = connection ? lookup.data ?? [] : [];
   const exactId = releaseKey ? albums.find(album => normalized(album.musicBrainzId)?.replace(/^mbid:/, '') === releaseKey) : undefined;
   if (exactId) return exactId;
+  const groupMatch = releaseGroupMbId && albums.find(album => albumIdentity(album) === releaseGroupMbId);
+  if (groupMatch) return groupMatch;
   const matches = albums.filter(album => !artistName || normalized(album.artist) === artistName || album.artists?.some(credit => normalized(credit.name) === artistName));
   return matches.length === 1 ? matches[0] : undefined;
 }

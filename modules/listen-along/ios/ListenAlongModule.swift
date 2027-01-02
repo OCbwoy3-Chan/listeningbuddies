@@ -121,8 +121,10 @@ private final class ListenAlongHost {
     }
     engine.resolve = { [weak self] play in
       guard let resolver = self?.resolver else { throw CancellationError() }
+      resolver.note = { [weak self] label in self?.note(label) }
       return try await resolver.candidates(for: play)
     }
+    engine.note = { [weak self] label in self?.note(label) }
     engine.changed = { [weak self] state in self?.publish(state) }
     engine.trace = { [weak self] trace in
       guard let self, !self.owner.isEmpty, self.engine.snapshot.enhanced else { return }

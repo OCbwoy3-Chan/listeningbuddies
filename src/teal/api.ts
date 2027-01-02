@@ -1,3 +1,6 @@
+import { mbid } from '@/music/musicbrainz';
+import { findReleaseGroup, releaseGroupForRelease } from '@/music/musicbrainz-identity';
+
 export type ChartPeriod = 'day' | 'week' | 'month' | 'year' | 'all';
 
 export type TealTrack = {
@@ -9,7 +12,7 @@ export type TealTrack = {
 };
 
 export type TealArtist = { name: string; plays: number; listeners?: number };
-export type TealRelease = { releaseName: string; artist?: string; releaseMbId?: string; plays: number };
+export type TealRelease = { releaseName: string; artist?: string; releaseMbId?: string; releaseGroupMbId?: string; plays: number };
 export type TealListener = { did: string; plays: number };
 export type TopListenerArtists = {
   did: string;
@@ -125,6 +128,27 @@ export async function getPlays(appView: string, options: { did?: string; cursor?
   if (options.release) params.release = options.release;
   const data = await query<PlaysPage>(appView, 'fm.teal.site.getPlays', params, signal);
   return { ...data, plays: arrayValue(data.plays) };
+}
+
+export async function consolidateReleases(releases: TealRelease[], signal?: AbortSignal) {
+  const resolved = await Promise.all(releases.map(async release => {
+    const group = mbid(release.releaseGroupMbId) ?? await (release.releaseMbId
+      ? releaseGroupForRelease(release.releaseMbId, signal)
+      : findReleaseGroup(release.releaseName, release.artist, signal)).catch(() => null);
+    return { ...release, releaseGroupMbId: group ?? undefined };
+  }));
+  const merged = new Map<string, TealRelease>();
+  for (const [index, release] of resolved.entries()) {
+    const key = release.releaseGroupMbId ? 'group:' + release.releaseGroupMbId
+      : mbid(release.releaseMbId) ? 'release:' + mbid(release.releaseMbId) : 'unresolved:' + index;
+    const previous = merged.get(key);
+    merged.set(key, previous ? {
+      ...(previous.plays >= release.plays ? previous : release),
+      releaseMbId: (previous.plays >= release.plays ? previous.releaseMbId : release.releaseMbId) ?? previous.releaseMbId ?? release.releaseMbId,
+      plays: previous.plays + release.plays,
+    } : release);
+  }
+  return [...merged.values()].sort((a, b) => b.plays - a.plays);
 }
 
 export async function getActorStats(appView: string, did: string, period: ChartPeriod, signal?: AbortSignal) {

@@ -1,7 +1,7 @@
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import type { AudioPlaylist, AudioPlaylistStatus } from 'expo-audio';
+import { setIsAudioActiveAsync, type AudioPlaylist, type AudioPlaylistStatus } from 'expo-audio';
 import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { Alert, AppState, Platform } from 'react-native';
 
@@ -39,6 +39,7 @@ type FollowSession = {
   autoplay: boolean;
   playID?: number;
   published?: number;
+  publishedStart?: string;
   confirmed?: boolean;
   trackID?: string;
 };
@@ -410,13 +411,16 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     if (next.didJustFinish) completed.current = true;
     const actuallyPlaying = next.playing && next.isLoaded && !next.isBuffering && !next.error && !next.didJustFinish;
     if (actuallyPlaying) completed.current = false;
-    if (actuallyPlaying) {
-      if (listeningSong.current !== song.id || !listeningStarted.current) {
-        listeningStarted.current = new Date().toISOString();
+    if (actuallyPlaying && !seeking.current && !restoring.current && restorePosition.current === null) {
+      const start = Date.now() - Math.max(0, Number.isFinite(next.currentTime) ? next.currentTime : 0) * 1000;
+      if (listeningSong.current !== song.id || !listeningStarted.current ||
+          Math.abs(start - Date.parse(listeningStarted.current)) > 3000) {
+        listeningStarted.current = new Date(start).toISOString();
         listeningSong.current = song.id;
       }
       setListeningStatus(song, listeningStarted.current, connection ?? undefined);
-    } else if (listeningSong.current && (!next.playing || next.error || next.didJustFinish)) {
+    } else if (listeningSong.current && (next.error || next.didJustFinish ||
+        (!next.playing && !next.isBuffering && !seeking.current && !restoring.current))) {
       listeningSong.current = null;
       listeningStarted.current = undefined;
       setListeningStatus(null);
@@ -729,14 +733,16 @@ export function PlayerProvider({ children }: PropsWithChildren) {
     follow.current = null;
     nativeQueueGeneration.current++;
     const release = async () => {
-      if (!session.started || !nativeFollow) return;
-      // Do not hand over the output until the shared player has actually drained.
-      while (true) {
-        try {
-          if (await nativeFollow.stop(session.id)) return;
-        } catch { /* Retry without relinquishing ownership. */ }
-        await new Promise(resolve => setTimeout(resolve, 250));
+      if (session.started && nativeFollow) {
+        // Do not hand over the output until the shared player has actually drained.
+        while (true) {
+          try {
+            if (await nativeFollow.stop(session.id)) break;
+          } catch { /* Retry without relinquishing ownership. */ }
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
       }
+      if (!follow.current) await setIsAudioActiveAsync(true);
     };
     ownership.current = ownership.current.then(release, release);
     void ownership.current.catch(() => setFailed(true));
@@ -799,6 +805,9 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         audio.clearLockScreenControls();
         audio.clear();
       }
+      // Expo schedules session deactivation after its last player pauses.
+      // Complete that operation before the native owner prepares a track.
+      await setIsAudioActiveAsync(false);
       const config = followConfig.current;
       if (follow.current !== session || !config.connection || active.current !== audio) return;
       session.started = true;
@@ -863,16 +872,21 @@ export function PlayerProvider({ children }: PropsWithChildren) {
         setRecentlyPlayed(previous => [song, ...previous.filter(item => item.id !== song.id)].slice(0, 20));
         setRecentCollections(previous => uniqueCollections([songCollection(song), ...previous]).slice(0, 80));
       }
+      if (session.trackID !== song.id) session.published = undefined;
       session.trackID = song.id;
       session.confirmed = true;
     }
     if (playing && next.track && next.status) {
-      if (session.published !== next.playID) {
+      const start = Date.now() - Math.max(0, next.position) * 1000;
+      if (session.published !== next.playID || !session.publishedStart ||
+          Math.abs(start - Date.parse(session.publishedStart)) > 3000) {
         session.published = next.playID;
-        setListeningStatus(next.track, new Date().toISOString(), connection ?? undefined);
+        session.publishedStart = new Date(start).toISOString();
+        setListeningStatus(next.track, session.publishedStart, connection ?? undefined);
       }
     } else if (session.published !== undefined) {
       session.published = undefined;
+      session.publishedStart = undefined;
       setListeningStatus(null);
     }
     showPlaying(playing);

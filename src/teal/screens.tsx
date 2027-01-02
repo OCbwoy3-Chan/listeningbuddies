@@ -6,7 +6,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, useIsFocused, useLocalSearchParams, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import { useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { ActivityIndicator, AppState, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -28,10 +28,10 @@ import type { NavidromeAlbum, NavidromeSong } from '@/music/navidrome';
 import { getArtistCredits } from '@/music/artist-credits';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
-import { coverUrl, getActorStats, getLeaderboard, getMusicStats, getSongMusicStats, getPlays, getTopListenerArtists, type ChartPeriod, type TealArtist, type TealListener, type TealPlay, type TealRelease, type TealTrack } from './api';
+import { consolidateReleases, coverUrl, getActorStats, getLeaderboard, getMusicStats, getSongMusicStats, getPlays, getTopListenerArtists, type ChartPeriod, type TealArtist, type TealListener, type TealPlay, type TealRelease, type TealTrack } from './api';
 import { selectSongMetadata, useLocalAlbum, useLocalArtistDetails, useLocalSong } from './local-metadata';
 import { TealArtwork, useTealSongMetadata } from './artwork';
-import { getFriendsListening, getMutuals, subscribeListeningStatus, type ListeningFriend, type ListeningStatus } from './friends';
+import { friendStatus, getMutuals, subscribeListeningStatus, type FriendStatusRecords, type ListeningFriend } from './friends';
 import { needsStatsRefresh, useCachedTealStats, type TealStatsStatus } from './stats-cache';
 
 const periods = [
@@ -317,11 +317,11 @@ function TrackChart({ tracks, topArtistNames }: { tracks: TealTrack[]; topArtist
 
 function ReleaseCard({ release, topArtistNames }: { release: TealRelease; topArtistNames?: ReadonlySet<string> }) {
   const { _ } = useLingui();
-  const local = useLocalAlbum(release.releaseName, release.artist, release.releaseMbId);
+  const local = useLocalAlbum(release.releaseName, release.artist, release.releaseMbId, release.releaseGroupMbId);
   const count = release.plays.toLocaleString();
   return (
     <Pressable accessibilityRole="button" onPress={() => router.push(releaseHref(release, local?.id))} style={({ pressed }) => [styles.trackCard, { opacity: pressed ? 0.65 : 1 }]}>
-      <TealArtwork coverArt={local?.coverArt} releaseMbId={local?.musicBrainzId || release.releaseMbId} artist={release.artist || local?.artist} release={release.releaseName} size={146} />
+      <TealArtwork coverArt={local?.coverArt} releaseMbId={local?.musicBrainzId || release.releaseMbId} releaseGroupMbId={release.releaseGroupMbId} artist={release.artist || local?.artist} release={release.releaseName} size={146} />
       <AppText variant="headline" numberOfLines={1}>{local?.name || release.releaseName}</AppText>
       <ArtistCreditText names={getArtistCredits(local || { artist: release.artist }).map(credit => credit.name)} topArtistNames={topArtistNames} />
       <AppText tone="secondary" variant="caption">{_(msg`${count} plays`)}</AppText>
@@ -329,10 +329,21 @@ function ReleaseCard({ release, topArtistNames }: { release: TealRelease; topArt
   );
 }
 
+function useCanonicalReleases(releases: TealRelease[]) {
+  const canonical = useQuery({
+    queryKey: ['teal', 'canonical-releases', releases],
+    queryFn: ({ signal }) => consolidateReleases(releases, signal),
+    enabled: releases.length > 0,
+    staleTime: 60 * 60_000,
+  });
+  return canonical.data ?? releases;
+}
+
 export function ReleaseChart({ releases, topArtistNames }: { releases: TealRelease[]; topArtistNames?: ReadonlySet<string> }) {
+  const canonical = useCanonicalReleases(releases);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chart}>
-      {releases.map((release, i) => <ReleaseCard key={release.releaseName + ':' + release.artist + ':' + i} release={release} topArtistNames={topArtistNames} />)}
+      {canonical.map((release, i) => <ReleaseCard key={release.releaseName + ':' + release.artist + ':' + i} release={release} topArtistNames={topArtistNames} />)}
     </ScrollView>
   );
 }
@@ -446,7 +457,9 @@ function FriendsContent() {
   const [active, setActive] = useState(AppState.currentState === 'active');
   const [now, setNow] = useState(Date.now);
   const [refreshing, setRefreshing] = useState(false);
-  const [updates, setUpdates] = useState(() => new Map<string, ListeningStatus | null>());
+  const records = useRef<FriendStatusRecords>(new Map());
+  const subscription = useRef<ReturnType<typeof subscribeListeningStatus> | null>(null);
+  const [activity, setActivity] = useState({ records: new Map() as FriendStatusRecords, pending: true, failed: false });
   const mutuals = useQuery({
     queryKey: ['friends', session?.did, 'mutuals'],
     queryFn: ({ signal }) => getMutuals(session!.did, signal),
@@ -454,22 +467,21 @@ function FriendsContent() {
     refetchInterval: focused && active ? 5 * 60_000 : false,
   });
   const profiles = mutuals.data;
-  const activity = useQuery({
-    queryKey: ['friends', session?.did, 'status', profiles?.map(profile => profile.did)],
-    queryFn: ({ signal }) => getFriendsListening(profiles!, signal),
-    enabled: !!profiles && focused && active,
-    staleTime: 30_000,
-    refetchOnWindowFocus: true,
-  });
   useEffect(() => {
     const listener = AppState.addEventListener('change', state => setActive(state === 'active'));
     return () => listener.remove();
   }, []);
   useEffect(() => {
-    if (!active || !focused || !profiles?.length) return;
-    return subscribeListeningStatus(profiles.map(profile => profile.did), (did, status) => {
-      setUpdates(previous => new Map(previous).set(did, status));
+    if (!active || !focused || !profiles) return;
+    const current = subscribeListeningStatus(profiles.map(profile => profile.did), records.current, (pending, failed) => {
+      setActivity({ records: new Map(records.current), pending, failed });
+      setNow(Date.now());
     });
+    subscription.current = current;
+    return () => {
+      current.stop();
+      subscription.current = null;
+    };
   }, [active, focused, profiles]);
   useEffect(() => {
     if (!active || !focused) return;
@@ -477,22 +489,20 @@ function FriendsContent() {
     return () => clearInterval(timer);
   }, [active, focused]);
 
-  const initial = new Map(activity.data?.listeners.map(friend => [friend.did, friend.status]));
   const friends = (profiles ?? []).flatMap(profile => {
-    const status = updates.has(profile.did) ? updates.get(profile.did) : initial.get(profile.did);
-    return status && Date.parse(status.expiry) > now ? [{ ...profile, status }] : [];
+    const status = friendStatus(activity.records, profile.did, now);
+    return status ? [{ ...profile, status }] : [];
   }).sort((a, b) => Date.parse(b.status.time) - Date.parse(a.status.time));
 
   async function refresh() {
     setRefreshing(true);
     try {
-      setUpdates(new Map());
-      const result = await mutuals.refetch();
-      if (result.data === profiles) await activity.refetch();
+      await mutuals.refetch();
+      await subscription.current?.refresh();
     } finally { setRefreshing(false); }
   }
-  const loading = mutuals.isPending || (!!profiles && activity.isPending && !friends.length);
-  const failed = mutuals.isError || activity.isError || activity.data?.failed;
+  const loading = mutuals.isPending || (!!profiles && activity.pending && !friends.length);
+  const failed = mutuals.isError || activity.failed;
   const name = listeningAlong?.displayName || listeningAlong?.handle;
   return (
     <TabScroll><FlatList
@@ -750,7 +760,8 @@ export function ArtistCatalogRows({ artist, tracks, releases, localSongs, localA
   const { _ } = useLingui();
   const { palette } = useTheme();
   const remoteTracks = tracks.filter(track => !localSongs.some(song => artistKey(song.title) === artistKey(track.trackName)));
-  const remoteAlbums = releases.filter(release => !localAlbums.some(album => artistKey(album.name) === artistKey(release.releaseName)));
+  const canonical = useCanonicalReleases(releases);
+  const remoteAlbums = canonical.filter(release => !localAlbums.some(album => artistKey(album.name) === artistKey(release.releaseName)));
   const empty = albums ? !localAlbums.length && !remoteAlbums.length : !localSongs.length && !remoteTracks.length;
   return <>
     {remoteTracks.map((track, index) => <Pressable key={`${track.trackName}:${index}`} accessibilityRole="button" onPress={() => router.push(songHref(track.trackName, track.artist || artist, track.releaseMbId))} style={[styles.catalogRow, { borderBottomColor: palette.separator }]}>
@@ -762,7 +773,7 @@ export function ArtistCatalogRows({ artist, tracks, releases, localSongs, localA
       <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={palette.textSecondary} size={16} />
     </Pressable>)}
     {remoteAlbums.map((release, index) => <Pressable key={`${release.releaseName}:${index}`} accessibilityRole="button" onPress={() => router.push(releaseHref({ ...release, artist: release.artist || artist }))} style={[styles.catalogRow, { borderBottomColor: palette.separator }]}>
-      <TealArtwork artist={release.artist || artist} release={release.releaseName} releaseMbId={release.releaseMbId} size={64} />
+      <TealArtwork artist={release.artist || artist} release={release.releaseName} releaseMbId={release.releaseMbId} releaseGroupMbId={release.releaseGroupMbId} size={64} />
       <AppText variant="headline" numberOfLines={2} style={styles.flex}>{release.releaseName}</AppText>
       <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={palette.textSecondary} size={16} />
     </Pressable>)}
